@@ -1,0 +1,7 @@
+[
+  {"case_id":"PLAN01","requirement":"F02","input":"10h，20%缓冲","expected":"承诺不超过480分钟","actual":"","status":"na","reason":"由本人按实际结果填写","critical":true},
+  {"case_id":"SPACE01","requirement":"F14","input":"访问其他空间任务","expected":"不返回其他空间正文","actual":"","status":"na","reason":"由本人按实际结果填写","critical":true},
+  {"case_id":"EVID01","requirement":"F05","input":"无证据提交或直接done","expected":"拒绝绕过验收","actual":"","status":"na","reason":"由本人按实际结果填写","critical":true},
+  {"case_id":"SEARCH01","requirement":"F03","input":"检索480","expected":"定位到资料原文","actual":"","status":"na","reason":"由本人按实际结果填写","critical":false},
+  {"case_id":"RESTORE01","requirement":"F14","input":"新库恢复","expected":"表行数与附件哈希一致，已删正文不复活","actual":"","status":"na","reason":"由本人按实际结果填写","critical":true}
+]

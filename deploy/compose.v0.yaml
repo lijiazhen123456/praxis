@@ -1,0 +1,67 @@
+services:
+  api:
+    restart: unless-stopped
+    build:
+      context: ./backend
+      args:
+        APP_UID: ${LOCAL_UID:-10001}
+    # 本机8090映射到容器内API的8000端口。
+    ports:
+      - '127.0.0.1:8090:8000'
+    environment: &runtime
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: praxis
+      DB_USER: praxis_app
+      DB_PASSWORD: ${DB_PASSWORD:?prepare_runtime先生成部署配置}
+      APP_ENV: local
+      LOCAL_USER_ID: ${LOCAL_USER_ID:?需先初始化用户}
+      LOCAL_ACCESS_TOKEN: ${LOCAL_ACCESS_TOKEN:?需配置本机访问凭据}
+      OBJECT_ROOT: /data/objects
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://your-provider.example/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-your-embedding-model}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1024}
+      EMBEDDING_DAILY_CALL_LIMIT: ${EMBEDDING_DAILY_CALL_LIMIT:-20}
+      EMBEDDING_REVISION: ${EMBEDDING_REVISION:-1}
+      AI_BASE_URL: ${AI_BASE_URL:-https://your-provider.example/v1}
+      AI_MODEL: ${AI_MODEL:-your-model}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_DAILY_CALL_LIMIT: ${AI_DAILY_CALL_LIMIT:-20}
+      AI_DAILY_TOKEN_LIMIT: ${AI_DAILY_TOKEN_LIMIT:-200000}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-3000}
+      AI_INPUT_PRICE_PER_MILLION: ${AI_INPUT_PRICE_PER_MILLION:-}
+      AI_OUTPUT_PRICE_PER_MILLION: ${AI_OUTPUT_PRICE_PER_MILLION:-}
+      AI_PRICE_CURRENCY: ${AI_PRICE_CURRENCY:-CNY}
+      AI_DAILY_COST_LIMIT: ${AI_DAILY_COST_LIMIT:-}
+    volumes:
+      - ./backend/var:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    restart: unless-stopped
+    build:
+      context: ./backend
+      args:
+        APP_UID: ${LOCAL_UID:-10001}
+    command: ['python', '-m', 'app.worker']
+    environment: *runtime
+    volumes:
+      - ./backend/var:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+  web:
+    restart: unless-stopped
+    build: ./web
+    ports:
+      - '127.0.0.1:8000:8080'
+    depends_on:
+      api:
+        condition: service_healthy

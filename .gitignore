@@ -1,0 +1,34 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.uv-cache/
+playwright-report/
+test-results/
+backend/var/
+deploy/.env.runtime
+
+# Frontend
+node_modules/
+dist/
+.umi/
+.umi-production/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+/.ai/
+/.github/
+/.ruff_cache/
+/.uv-cache/

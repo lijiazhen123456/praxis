@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_USER: praxis_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?请配置数据库密码}
+      POSTGRES_DB: praxis
+    # 初始化脚本从这里读取应用角色密码，避免同一密码在多处重复维护。
+    env_file:
+      - ./backend/.env
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # 只在数据卷为空时执行，见 deploy/postgres/initdb。
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U praxis_admin -d praxis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:

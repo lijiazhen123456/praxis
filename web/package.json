@@ -1,0 +1,28 @@
+{
+  "name": "praxis-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "umi dev",
+    "build": "umi build",
+    "setup": "umi setup",
+    "postinstall": "umi setup",
+    "typecheck": "umi setup && tsc --noEmit",
+    "test:e2e": "pnpm build && playwright test",
+    "test:live": "pnpm build && playwright test -c playwright.live.config.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5",
+    "antd": "^5.0.0",
+    "axios": "^1.21.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "umi": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "typescript": "^5.0.0"
+  }
+}

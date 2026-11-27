@@ -724,6 +724,12 @@ test('模块构建器显示服务端轨迹并启用和停用健康助手', async
   await expect(nav.getByRole('link', { name: '健康助手', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '确认启用此模块' }).click();
   await expect(nav.getByRole('link', { name: '健康助手', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '搜索页面', exact: true }).click();
+  const search = page.getByRole('dialog', { name: '快速前往' });
+  await search.getByLabel('搜索页面').fill('健康助手');
+  await expect(search.getByRole('link', { name: /健康助手/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
   const runtime = page.getByRole('region', { name: '运行中的模块' });
   await runtime.getByLabel('记录日期').fill('2026-11-27');
   await runtime.getByLabel('记录内容').fill('步行');

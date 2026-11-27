@@ -9,7 +9,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, inspect, select, text, update
 
 from app.config import get_settings
 from app.db import database_url
@@ -73,13 +73,26 @@ def backup(target):
             ["pg_dump", "-U", settings.migration_db_user, "-d", settings.db_name, "-Fc"],
             stdout=output,
         )
-    if objects.exists():
+    if settings.object_backend == "minio":
+        from app.services.objects import object_store
+
+        store = object_store()
+        for key, _ in store.entries():
+            destination = target / "objects" / key
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with store.materialize(key) as source:
+                shutil.copyfile(source, destination)
+        (target / "objects").mkdir(exist_ok=True)
+    elif objects.exists():
         if any(path.is_symlink() for path in objects.rglob("*")):
             raise ValueError("附件目录含符号链接，拒绝备份")
         shutil.copytree(objects, target / "objects")
     else:
         (target / "objects").mkdir()
     ledger = objects.parent / "deletions.jsonl"
+    configs = objects.parent / "model-config"
+    if configs.exists():
+        shutil.copytree(configs, target / "model-config")
     if ledger.exists():
         shutil.copyfile(ledger, target / "deletions.jsonl")
     engine = create_engine(database_url)
@@ -109,6 +122,56 @@ def backup(target):
     )
     verify(target)
     return {"backup": str(target), "files": len(manifest["files"]), "migration": revision}
+
+
+def replay_entity_deletions(connection, source_url):
+    """Preserve committed soft deletions made after the backup in the same database."""
+    latest = create_engine(source_url)
+    try:
+        with latest.connect() as source:
+            source_schema, target_schema = inspect(source), inspect(connection)
+            common_tables = set(source_schema.get_table_names(schema="app")).intersection(
+                target_schema.get_table_names(schema="app")
+            )
+            for name in ("tasks", "projects", "goals"):
+                if name not in common_tables:
+                    continue
+                table = Base.metadata.tables[f"app.{name}"]
+                source_columns = {
+                    column["name"] for column in source_schema.get_columns(name, schema="app")
+                }
+                target_columns = {
+                    column["name"] for column in target_schema.get_columns(name, schema="app")
+                }
+                if "deleted_at" not in (source_columns & target_columns):
+                    continue
+                fields = [
+                    table.c[key]
+                    for key in ("deleted_at", "deleted_by", "deletion_reason")
+                    if key in source_columns and key in target_columns
+                ]
+                records = source.execute(
+                    select(table.c.id, table.c.workspace_id, *fields).where(
+                        table.c.deleted_at.is_not(None)
+                    )
+                ).mappings()
+                for record in records:
+                    values = {field.name: record[field.name] for field in fields}
+                    if name == "projects":
+                        values["template_key"] = None
+                    connection.execute(
+                        update(table)
+                        .where(
+                            table.c.id == record["id"],
+                            table.c.workspace_id == record["workspace_id"],
+                            table.c.deleted_at.is_(None),
+                        )
+                        .values(
+                            **values, version=table.c.version + 1, updated_at=record["deleted_at"]
+                        )
+                    )
+    finally:
+        latest.dispose()
 
 
 def restore(source, database, objects_target):
@@ -162,10 +225,13 @@ def restore(source, database, objects_target):
     engine = create_engine(admin_url)
     try:
         with engine.begin() as connection:
-            for table in Base.metadata.sorted_tables:
-                actual = connection.scalar(select(func.count()).select_from(table))
-                if actual != manifest["table_counts"][table.name]:
-                    raise ValueError("恢复行数不一致：" + table.name)
+            tables = inspect(connection).get_table_names(schema="app")
+            if set(tables) - {"alembic_version"} != set(manifest["table_counts"]):
+                raise ValueError("备份表清单与恢复数据库不一致")
+            for name, expected in manifest["table_counts"].items():
+                actual = connection.scalar(text(f'SELECT count(*) FROM app."{safe_db(name)}"'))
+                if actual != expected:
+                    raise ValueError("恢复行数不一致：" + name)
             if (
                 connection.scalar(text("SELECT version_num FROM app.alembic_version"))
                 != manifest["migration"]
@@ -191,7 +257,28 @@ def restore(source, database, objects_target):
                         ),
                         {"id": doc_id, "space": space_id},
                     )
-                    if key and re.fullmatch(r"[0-9a-f]{32}/[0-9a-f]{32}", key):
+                    keys = {key} if key else set()
+                    if connection.scalar(text("SELECT to_regclass('app.document_file_versions')")):
+                        keys.update(
+                            connection.scalars(
+                                text(
+                                    "SELECT object_key FROM app.document_file_versions "
+                                    "WHERE document_id=:id AND workspace_id=:space "
+                                    "AND object_key IS NOT NULL"
+                                ),
+                                {"id": doc_id, "space": space_id},
+                            )
+                        )
+                        connection.execute(
+                            text(
+                                "UPDATE app.document_file_versions SET object_key=NULL "
+                                "WHERE document_id=:id AND workspace_id=:space"
+                            ),
+                            {"id": doc_id, "space": space_id},
+                        )
+                    for key in keys:
+                        if not re.fullmatch(r"[0-9a-f]{32}/[0-9a-f]{32}", key):
+                            raise ValueError("恢复附件键无效")
                         path = (target / key).resolve()
                         if not path.is_relative_to(target):
                             raise ValueError("恢复附件路径无效")
@@ -218,6 +305,8 @@ def restore(source, database, objects_target):
                         ),
                         {"id": doc_id, "space": space_id},
                     )
+            if manifest["database"] == settings.db_name:
+                replay_entity_deletions(connection, admin_url.set(database=settings.db_name))
             connection.execute(
                 text(
                     "UPDATE app.jobs SET status='queued', lease_token=NULL, lease_until=NULL "

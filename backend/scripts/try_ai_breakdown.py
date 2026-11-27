@@ -5,14 +5,14 @@ import json
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import BackgroundSession
 from app.models import Membership
 from scripts.evaluate_ai_breakdown import evaluate_case
 
 
 def main():
     settings = get_settings()
-    with SessionLocal() as session:
+    with BackgroundSession() as session:
         spaces = list(
             session.scalars(
                 select(Membership.workspace_id).where(Membership.user_id == settings.local_user_id)

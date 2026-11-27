@@ -1,12 +1,12 @@
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.db import SessionLocal
+from app.db import BackgroundSession
 from app.models import Goal, Membership, Task, User, Workspace
 
 
 def main() -> None:
-    with SessionLocal() as session:
+    with BackgroundSession() as session:
         try:
             user = User(
                 email="learner@example.com",

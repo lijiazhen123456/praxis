@@ -8,6 +8,8 @@ from app.errors import AppError
 from app.models import Goal, User, UserProfile
 from app.schemas.profile import ProfileInput, ProfileResponse, SetupInput
 
+DEFAULT_WEEKLY_MINUTES = 600
+
 
 class ProfileService:
     def __init__(self, session: Session, user: User):
@@ -25,8 +27,8 @@ class ProfileService:
             display_name=self.user.display_name,
             timezone=profile.timezone if profile else "Asia/Shanghai",
             background=profile.background if profile else "",
-            direction=profile.direction if profile else "FDE",
-            weekly_minutes=profile.weekly_minutes if profile else 600,
+            direction=profile.direction if profile else "自主学习",
+            weekly_minutes=profile.weekly_minutes if profile else DEFAULT_WEEKLY_MINUTES,
             initialized=profile.initialized if profile else False,
         )
 

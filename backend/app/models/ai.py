@@ -62,6 +62,9 @@ class AIRun(EntityMixin, Base):
     confirmation: Mapped[dict | None] = mapped_column(JSONB)
     lease_token: Mapped[UUID | None] = mapped_column()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), comment="执行租约最近续约时间"
+    )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         UniqueConstraint("workspace_id", "request_id", name="uq_ai_runs_request"),

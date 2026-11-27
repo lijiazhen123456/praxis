@@ -26,6 +26,7 @@ class EmbeddingRun(EntityMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
     vectors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     usage: Mapped[dict | None] = mapped_column(JSONB)
+    checkpoint: Mapped[dict | None] = mapped_column(JSONB, comment="向量批次断点与在途标记")
     error: Mapped[str | None] = mapped_column(String(200))
     __table_args__ = (
         ForeignKeyConstraint(

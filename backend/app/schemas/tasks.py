@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 AcceptanceItem = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
@@ -57,3 +57,9 @@ class TaskTransitionInput(BaseModel):
 class TaskUpdate(TaskCreate):
     expected_version: int = Field(gt=0, strict=True)
     remaining_minutes: int = Field(ge=0, le=10080, strict=True)
+
+    @model_validator(mode="after")
+    def remaining_within_estimate(self):
+        if self.remaining_minutes > self.estimate_minutes:
+            raise ValueError("剩余分钟不能超过预计分钟")
+        return self

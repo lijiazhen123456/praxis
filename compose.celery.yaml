@@ -1,0 +1,17 @@
+services:
+  worker:
+    command:
+      - sh
+      - -ec
+      - |
+        export PROMETHEUS_MULTIPROC_DIR=$$(mktemp -d)
+        exec celery -A app.celery_app worker -Q documents,chat,embeddings,search,recruitment --concurrency=4 --loglevel=INFO
+  beat:
+    extends:
+      file: deploy/compose.v0.yaml
+      service: worker
+    image: praxis-worker
+    build: ./backend
+    volumes:
+      - ./backend/var:/data
+    command: ["celery", "-A", "app.celery_app", "beat", "--loglevel=INFO", "--schedule=/data/celerybeat-schedule"]

@@ -39,7 +39,9 @@ def test_engine():
 def api(test_engine, monkeypatch, tmp_path):
     with test_engine.connect() as connection:
         transaction = connection.begin()
-        session = Session(bind=connection, join_transaction_mode="create_savepoint")
+        session = Session(
+            bind=connection, join_transaction_mode="create_savepoint", info={"background": True}
+        )
         first = bootstrap_personal(
             session, email="a@test.example", display_name="A", workspace_name="A空间"
         )
@@ -49,6 +51,8 @@ def api(test_engine, monkeypatch, tmp_path):
         session.commit()
         settings = get_settings()
         monkeypatch.setattr(settings, "object_root", tmp_path / "objects")
+        monkeypatch.setattr(settings, "object_backend", "local")
+        monkeypatch.setattr(settings, "redis_url", None)
         monkeypatch.setattr(settings, "app_env", "local")
         monkeypatch.setattr(settings, "local_user_id", first.user_id)
         monkeypatch.setattr(settings, "local_access_token", SecretStr("test-token"))

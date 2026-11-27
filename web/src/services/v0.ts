@@ -9,7 +9,11 @@ export function useSpace() {
 }
 
 export async function downloadBlob(api: ReturnType<typeof createApi>, url: string, name: string) {
-  const { data } = await api.get(url, { responseType: 'blob' });
+  const { data, headers } = await api.get(url, { responseType: 'blob' });
+  const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(String(headers['content-disposition'] || ''))?.[1];
+  if (encodedName) {
+    try { name = decodeURIComponent(encodedName); } catch { /* 保留调用方提供的文件名。 */ }
+  }
   const link = document.createElement('a');
   const objectUrl = URL.createObjectURL(data);
   link.href = objectUrl; link.download = name; link.click();

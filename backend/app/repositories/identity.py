@@ -42,6 +42,7 @@ class IdentityRepository:
                 Workspace.id == workspace_id,
                 Membership.user_id == user_id,
             )
+            .execution_options(populate_existing=True)
         ).one_or_none()
 
         if row is None:

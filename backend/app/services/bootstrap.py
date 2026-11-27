@@ -53,9 +53,12 @@ def bootstrap_personal(
     user = session.scalars(select(User).where(User.email == email).with_for_update()).one()
 
     workspace = session.scalar(
-        select(Workspace).where(
+        select(Workspace)
+        .where(
             Workspace.personal_owner_id == user.id,
         )
+        .order_by(Workspace.created_at, Workspace.id)
+        .limit(1)
     )
 
     if workspace is None:

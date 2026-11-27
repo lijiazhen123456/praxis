@@ -22,6 +22,7 @@ from app.models.base import Base, EntityMixin
 
 class User(EntityMixin, Base):
     __tablename__ = "users"
+    password_hash: Mapped[str | None] = mapped_column(String(160))
 
     email: Mapped[str] = mapped_column(
         String(254),
@@ -57,7 +58,7 @@ class Workspace(EntityMixin, Base):
     personal_owner_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("app.users.id", ondelete="RESTRICT"),
         nullable=True,
-        unique=True,
+        index=True,
     )
 
     __table_args__ = (
@@ -96,7 +97,7 @@ class Membership(EntityMixin, Base):
             name="uq_memberships_workspace_user",
         ),
         CheckConstraint(
-            "role IN ('owner', 'member')",
+            "role IN ('owner', 'member', 'viewer')",
             name="role_valid",
         ),
         CheckConstraint("version > 0", name="version_positive"),
@@ -136,6 +137,8 @@ class Goal(EntityMixin, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
     )
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(comment="执行软删除的用户标识")
+    deletion_reason: Mapped[str | None] = mapped_column(String(1000), comment="软删除原因")
 
     __table_args__ = (
         UniqueConstraint(
@@ -219,6 +222,8 @@ class Task(EntityMixin, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
     )
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(comment="执行软删除的用户标识")
+    deletion_reason: Mapped[str | None] = mapped_column(String(1000), comment="软删除原因")
 
     __table_args__ = (
         UniqueConstraint(
@@ -254,6 +259,10 @@ class Task(EntityMixin, Base):
         CheckConstraint(
             "remaining_minutes >= 0",
             name="remaining_minutes_nonnegative",
+        ),
+        CheckConstraint(
+            "remaining_minutes <= estimate_minutes",
+            name="remaining_minutes_within_estimate",
         ),
         CheckConstraint(
             "jsonb_typeof(acceptance) = 'array'",

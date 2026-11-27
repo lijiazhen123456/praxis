@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 from app.config import get_settings
 
 
@@ -17,6 +19,27 @@ def main():
         "LOCAL_USER_ID": str(settings.local_user_id),
         "LOCAL_ACCESS_TOKEN": settings.local_access_token.get_secret_value(),
     }
+    for key in (
+        "object_backend",
+        "minio_bucket",
+        "minio_access_key",
+        "minio_secret_key",
+        "model_config_key",
+    ):
+        value = getattr(settings, key)
+        if value is not None:
+            values[key.upper()] = (
+                value.get_secret_value() if hasattr(value, "get_secret_value") else str(value)
+            )
+    values["MINIO_ENDPOINT"] = "minio:9000"
+    values["REDIS_URL"] = "redis://redis:6379/0"
+    values["OTEL_ENDPOINT"] = "http://jaeger:4318/v1/traces"
+    for key, value in dotenv_values(Path(__file__).resolve().parents[1] / ".env").items():
+        if value and (
+            key.startswith(("AI_", "EMBEDDING_", "RERANK_", "LANGSMITH_", "PRAXIS_LANGSMITH_"))
+            or key == "PDF_LAYOUT"
+        ):
+            values[key] = value
     if any("\n" in value or "\r" in value or "'" in value for value in values.values()):
         raise ValueError("部署配置不能包含换行或单引号")
     target.write_text(

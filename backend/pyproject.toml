@@ -12,7 +12,22 @@ dependencies = [
     "alembic>=1.14,<2.0",
     "python-multipart>=0.0.32",
     "httpx>=0.28.1",
+    "beautifulsoup4>=4.12,<5",
     "pgvector>=0.4,<0.5",
+    "jieba>=0.42.1",
+    "pypdf>=6,<7",
+    "langgraph>=1,<2",
+    "langsmith>=0.4,<1",
+    "minio>=7.2.20",
+    "redis>=5,<7",
+    "celery[redis]>=5.4,<6",
+    "opentelemetry-sdk>=1.28,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.28,<2",
+    "opentelemetry-instrumentation-fastapi>=0.66b2",
+    "opentelemetry-instrumentation-httpx>=0.66b2",
+    "prometheus-client>=0.26.0",
+    "cryptography>=50.0.2",
+    "pdfplumber>=0.11.10",
 ]
 
 [dependency-groups]

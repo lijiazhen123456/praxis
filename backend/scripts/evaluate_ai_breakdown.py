@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import BackgroundSession
 from app.errors import AppError
 from app.models import Membership
 from app.models.ai import AIRun
@@ -44,15 +44,15 @@ def evaluate_case(workspace_id, user_id, case):
             allow_external=True,
             **{key: value for key, value in case.items() if key != "id"},
         )
-        with SessionLocal.begin() as session:
+        with BackgroundSession.begin() as session:
             run = ai_runs.enqueue(session, workspace_id, user_id, request)
             run_id = run.id
         report["run_id"] = str(run_id)
         # 即使未启动常驻worker，CLI也只处理自己这一次运行。
-        ai_runs.worker_once(SessionLocal, run_id=run_id)
+        ai_runs.worker_once(BackgroundSession, run_id=run_id)
         deadline = time.monotonic() + 90
         while True:
-            with SessionLocal() as session:
+            with BackgroundSession() as session:
                 run = session.get(AIRun, run_id)
                 state = ai_runs.public_run(run)
             if state["status"] not in {"queued", "running"} or time.monotonic() >= deadline:
@@ -125,7 +125,7 @@ def main():
     if not cases:
         parser.error("没有匹配的用例")
     user_id = get_settings().local_user_id
-    with SessionLocal() as session:
+    with BackgroundSession() as session:
         spaces = list(
             session.scalars(select(Membership.workspace_id).where(Membership.user_id == user_id))
         )

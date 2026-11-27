@@ -7,10 +7,15 @@ __pycache__/
 .uv-cache/
 playwright-report/
 test-results/
+test-results-*/
+backend/pytest-of-*/
+backend/jieba.cache
 backend/var/
 deploy/.env.runtime
 
 # Frontend
+/web/src/data/dk-words.local.json
+/web/probe-exam.cjs
 node_modules/
 dist/
 .umi/
@@ -20,15 +25,20 @@ dist/
 .env
 .env.*
 !.env.example
+!/deploy/.env.infrastructure.example
 
 # Editors
 .idea/
 .vscode/
+/.agents/
 
 # OS
 .DS_Store
 Thumbs.db
 /.ai/
-/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/ci.yml
 /.ruff_cache/
 /.uv-cache/

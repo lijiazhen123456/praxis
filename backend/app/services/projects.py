@@ -16,7 +16,7 @@ class ProjectService:
         return list(
             self.session.scalars(
                 select(Project)
-                .where(Project.workspace_id == self.workspace_id)
+                .where(Project.workspace_id == self.workspace_id, Project.deleted_at.is_(None))
                 .order_by(Project.updated_at.desc(), Project.id.desc())
             )
         )
@@ -24,7 +24,9 @@ class ProjectService:
     def get(self, project_id: UUID) -> Project:
         project = self.session.scalar(
             select(Project).where(
-                Project.workspace_id == self.workspace_id, Project.id == project_id
+                Project.workspace_id == self.workspace_id,
+                Project.id == project_id,
+                Project.deleted_at.is_(None),
             )
         )
         if project is None:
@@ -51,7 +53,9 @@ class ProjectService:
                 )
         existing = self.session.scalar(
             select(Project).where(
-                Project.workspace_id == self.workspace_id, Project.template_key == "praxis-v1"
+                Project.workspace_id == self.workspace_id,
+                Project.template_key == "praxis-v1",
+                Project.deleted_at.is_(None),
             )
         )
         if existing:

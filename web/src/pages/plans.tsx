@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'umi';
 import { Alert, Button, Card, Form, Input, InputNumber, List, Select, Space, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSpace, monday } from '@/services/v0';
@@ -17,6 +18,7 @@ export default function PlansPage() {
     onSuccess: async (data) => { setSelected(data.id); await cache.invalidateQueries(); } });
   return <Space direction="vertical" size="large" style={{ width: '100%' }}>
     <Typography.Title level={2}>周计划</Typography.Title>
+    <Space wrap><Link to="/tasks">准备任务</Link>{plan && <Link to="/business-ai">获取周计划建议</Link>}</Space>
     <Alert type="info" message="确定性规则排程，默认保留20%缓冲；生成草稿不会覆盖已确认排程。" />
     {(plans.error || action.error) && <Alert type="error" message={describeError(plans.error || action.error)} />}
     <Card title="生成或重排草稿">

@@ -9,7 +9,7 @@ class PlanInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     week_start: date
     timezone: str = "Asia/Shanghai"
-    budget_minutes: int = Field(ge=0, le=2400, strict=True)
+    budget_minutes: int | None = Field(default=None, ge=0, le=2400, strict=True)
     buffer_percent: int = Field(default=20, ge=0, le=100, strict=True)
     expected_version: int | None = Field(default=None, gt=0)
 

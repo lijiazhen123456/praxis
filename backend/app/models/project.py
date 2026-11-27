@@ -1,7 +1,9 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     String,
@@ -29,6 +31,9 @@ class Project(EntityMixin, Base):
     business_problem: Mapped[str] = mapped_column(Text, nullable=False)
     value_hypothesis: Mapped[str] = mapped_column(Text, nullable=False)
     acceptance: Mapped[str] = mapped_column(Text, nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(comment="执行软删除的用户标识")
+    deletion_reason: Mapped[str | None] = mapped_column(String(1000), comment="软删除原因")
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "id", name="uq_projects_workspace_id"),

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, Card, Form, Input, InputNumber, Space,
+  Alert, Button, Form, Input, InputNumber, Spin,
 } from 'antd';
 
 import { useSession } from '@/contexts/session';
@@ -26,7 +26,7 @@ interface Values {
   first_goal_date?: string;
 }
 
-export default function SetupPage() {
+export default function SetupPage({ embedded = false }: { embedded?: boolean }) {
   const session = useSession();
   const api = useMemo(
     () => createApi(session),
@@ -106,83 +106,68 @@ export default function SetupPage() {
     }
   }
 
+  const title = profile?.initialized ? '个人资料' : '设置学习档案';
   return (
-    <Card title={profile?.initialized ? '个人设置' : '初始化向导'} loading={loading}>
-      <Space direction="vertical" style={{ width: '100%', maxWidth: 640 }}>
+    <div className="mission-stack">
+      {!embedded && <header className="loop-header">
+        <div className="loop-header-copy"><h1>{title}</h1>
+          <p className="loop-subtitle">设置个人信息和每周学习安排。</p>
+        </div>
+      </header>}
+      <section className="praxis-panel profile-settings" aria-busy={loading || saving}>
+        {embedded && <h2>{title}</h2>}
+        {loading && <Spin aria-label="正在读取个人资料" />}
         {error && (
-          <Alert
-            type="error"
-            message={error}
-            action={
-              <Button onClick={() => setReload((value) => value + 1)}>
-                重新加载
-              </Button>
-            }
-          />
+          <Alert type="error" message={error} action={!profile &&
+            <Button onClick={() => setReload(value => value + 1)}>重新加载</Button>} />
         )}
-
-        {success && (
-          <Alert
-            type="success"
-            showIcon
-            message="保存成功"
-            description="资料已经保存，可以前往目标和任务页面。"
-          />
-        )}
-
+        {success && <Alert type="success" showIcon message="设置已保存" />}
         {profile && (
-          <Form form={form} layout="vertical" onFinish={save} disabled={saving}>
-            <Form.Item
-              name="display_name"
-              label="昵称"
-              rules={[{ required: true, whitespace: true }]}
-            >
-              <Input maxLength={30} />
-            </Form.Item>
-
-            <Form.Item name="timezone" label="时区" rules={[{ required: true }]}>
-              <Input placeholder="Asia/Shanghai" />
-            </Form.Item>
-
-            <Form.Item name="background" label="背景">
-              <Input.TextArea maxLength={2000} rows={3} />
-            </Form.Item>
-
-            <Form.Item name="direction" label="成长方向" rules={[{ required: true }]}>
-              <Input placeholder="例如：金融 AI FDE" maxLength={100} />
-            </Form.Item>
-
-            <Form.Item
-              name="weekly_hours"
-              label="每周可用小时"
-              rules={[{ required: true }]}
-            >
-              <InputNumber min={0} max={40} step={0.5} />
-            </Form.Item>
-
-            {!profile.initialized && (
-              <>
-                <Form.Item
-                  name="first_goal_title"
-                  label="首个目标"
-                  rules={[{ required: true, whitespace: true }]}
-                >
+          <Form form={form} layout="vertical" onFinish={save} disabled={saving || loading}>
+            <fieldset className="profile-settings-group">
+              <legend>基本信息</legend>
+              <div className="profile-settings-fields">
+                <Form.Item name="display_name" label="昵称" rules={[{ required: true, whitespace: true }]}>
+                  <Input maxLength={30} />
+                </Form.Item>
+                <Form.Item name="timezone" label="时区" rules={[{ required: true }]}>
+                  <Input placeholder="Asia/Shanghai" />
+                </Form.Item>
+              </div>
+            </fieldset>
+            <fieldset className="profile-settings-group">
+              <legend>学习安排</legend>
+              <div className="profile-settings-fields">
+                <Form.Item name="direction" label="成长方向" rules={[{ required: true }]}>
+                  <Input placeholder="例如：数据分析" maxLength={100} />
+                </Form.Item>
+                <Form.Item name="weekly_hours" label="每周可用小时" rules={[{ required: true }]}>
+                  <InputNumber min={0} max={40} step={0.5} />
+                </Form.Item>
+                <Form.Item name="background" label="背景" className="profile-settings-wide">
+                  <Input.TextArea maxLength={2000} rows={3} />
+                </Form.Item>
+              </div>
+            </fieldset>
+            {!profile.initialized && <fieldset className="profile-settings-group">
+              <legend>第一个学习目标</legend>
+              <div className="profile-settings-fields">
+                <Form.Item name="first_goal_title" label="首个目标" rules={[{ required: true, whitespace: true }]}>
                   <Input maxLength={100} />
                 </Form.Item>
                 <Form.Item name="first_goal_date" label="目标期限（可选）">
                   <Input type="date" />
                 </Form.Item>
-              </>
-            )}
-
-            <Alert type="info" message="V0使用规则计划与人工复核，不需要外部模型或网络调用。" />
-
-            <Button type="primary" htmlType="submit" loading={saving}>
-              {profile.initialized ? '保存设置' : '保存并完成初始化'}
-            </Button>
+              </div>
+            </fieldset>}
+            <div className="profile-settings-actions">
+              <Button type="primary" htmlType="submit" loading={saving}>
+                {profile.initialized ? '保存设置' : '保存并完成初始化'}
+              </Button>
+            </div>
           </Form>
         )}
-      </Space>
-    </Card>
+      </section>
+    </div>
   );
 }

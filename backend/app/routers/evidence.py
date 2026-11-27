@@ -1,8 +1,9 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.config import get_settings
@@ -20,9 +21,45 @@ from app.schemas.evidence import (
 )
 from app.services import evidence
 from app.services.common import fail, row, scoped, space_lock, task_for
-from app.services.objects import LocalObjectStore
+from app.services.objects import object_store
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}", tags=["evidence"])
+
+
+class NoteInput(BaseModel):
+    kind: Literal["笔记", "随笔", "提问"]
+    title: str = Field(min_length=1, max_length=90)
+    content: str = Field(min_length=1, max_length=5000)
+    task_id: UUID | None = None
+
+
+@router.post("/notes", status_code=201)
+def create_note(data: NoteInput, context: WorkspaceDep, session: SessionDep):
+    def operation():
+        if not data.title.strip() or not data.content.strip():
+            fail("REQUIRED_FIELD", "标题和正文不能为空")
+        if data.task_id:
+            task_for(session, context.workspace_id, data.task_id)
+        record = evidence.artifact(
+            session,
+            context.workspace_id,
+            f"[{data.kind}] {data.title.strip()}",
+            data.content.strip(),
+            content=data.content.strip().encode("utf-8"),
+        )
+        if data.task_id:
+            evidence.attach(
+                session,
+                context.workspace_id,
+                EvidenceInput(
+                    task_id=data.task_id,
+                    artifact_version_id=record["id"],
+                    run_result=data.content.strip(),
+                ),
+            )
+        return record
+
+    return commit(session, operation)
 
 
 @router.post("/artifacts/link")
@@ -86,7 +123,7 @@ def download(version_id: UUID, context: WorkspaceDep, session: SessionDep):
     if not version.object_key:
         fail("LINK_ONLY", "该版本是外部链接，请查看保存的摘要")
     return Response(
-        LocalObjectStore().read(version.object_key, version.sha256),
+        object_store().read(version.object_key, version.sha256),
         media_type="application/octet-stream",
         headers={"Content-Disposition": 'attachment; filename="artifact.bin"'},
     )

@@ -4,7 +4,7 @@ import json
 from sqlalchemy import select
 
 from app.models import Goal
-from app.models.ai import AIDraftConfirmation, AIRun
+from app.models.ai import AIDraftConfirmation
 from app.repositories.tasks import TaskRepository
 from app.schemas.ai import ConfirmTaskDraftsRequest
 from app.schemas.tasks import TaskCreate
@@ -31,7 +31,9 @@ def confirm_task_drafts(session, workspace_id, data: ConfirmTaskDraftsRequest):
         return previous.result
     run = None
     if data.run_id:
-        run = scoped(session, AIRun, workspace_id, data.run_id)
+        from app.services.ai_runs import breakdown_run
+
+        run = breakdown_run(session, workspace_id, data.run_id)
         if run.status == "confirmed":
             fail("AI_ALREADY_CONFIRMED", "该草稿已经创建任务，请查看历史结果", 409)
         if run.status != "ready" or run.version != data.expected_version:

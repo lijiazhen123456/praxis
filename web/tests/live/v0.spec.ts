@@ -1,62 +1,63 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('真实V0：初始化→项目→计划→执行→证据验收→资料检索→复盘→导出', async ({ page }) => {
+async function login(page: Page) {
+  // 本机凭据入口已下线，改为真实注册一个临时账号（独立 e2e 库，跑完不影响个人空间）
+  const email = `v0-e2e-${Date.now()}@example.test`;
+  await page.getByRole('button', { name: '创建账号' }).click();
+  await page.getByLabel('昵称', { exact: true }).fill('V0实践者');
+  await page.getByLabel('邮箱').fill(email);
+  await page.getByLabel('密码', { exact: true }).fill('v0-e2e-long-password');
+  await page.getByRole('button', { name: /^注\s*册$/ }).click();
+}
+
+test('真实服务：登录初始化、保存每日总结、导入和检索资料', async ({ page }) => {
   await page.goto('/setup');
-  await page.getByPlaceholder('本机访问凭据').fill('v0-e2e-only-token');
-  await page.getByRole('button', { name: /^进\s*入$/ }).click();
+  await login(page);
   await page.getByLabel('昵称', { exact: true }).fill('V0实践者');
   await page.getByLabel('首个目标', { exact: true }).fill('完成一次真实闭环');
   await page.getByRole('button', { name: '保存并完成初始化' }).click();
-  await expect(page.getByText('保存成功', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: /^项\s*目$/ }).click();
-  await page.getByRole('button', { name: '导入成长实践台项目' }).click();
-  await expect(page.getByRole('link', { name: '项目任务' })).toBeVisible();
-  await page.getByRole('link', { name: '周计划', exact: true }).click();
-  await page.getByRole('button', { name: '生成草稿', exact: true }).click();
-  await expect(page.getByText('可承诺容量 480 分钟', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: '确认此版本' }).click();
-  await expect(page.getByText('已有 1 个确认修订', { exact: false })).toBeVisible();
-  await page.getByRole('link', { name: /^首\s*页$/ }).click();
-  await expect(page.getByText('完成一次计划到验收的演示')).toBeVisible();
-  await page.getByRole('link', { name: /^任\s*务$/ }).click();
-  await page.getByRole('button', { name: '查看详情' }).click();
-  await page.getByRole('button', { name: '开始任务', exact: true }).click();
-  await page.getByRole('button', { name: '开始计时' }).click();
-  await page.getByText('已核对离线和中断区间，确认结束计时').click();
-  await page.getByRole('button', { name: '结束会话' }).click();
-  await expect(page.getByRole('button', { name: '开始计时' })).toBeVisible();
-  await page.getByRole('link', { name: '提交或查看证据' }).click();
-  await page.getByLabel('产物标题', { exact: true }).fill('真实闭环测试报告');
-  await page.getByLabel('可复现摘要', { exact: true }).fill('按顺序运行页面流程，逐条核对结果');
-  await page.getByLabel('外部链接（上传文件时可留空）').fill('https://example.com/v0-report');
-  await page.getByLabel('运行结果与验收说明').fill('核心流程成功，刷新后仍可查看');
-  await page.getByRole('button', { name: '保存产物并关联任务' }).click();
-  await expect(page.getByText('真实闭环测试报告 · v1')).toBeVisible();
-  await page.getByRole('link', { name: /^任\s*务$/ }).click();
-  await page.getByRole('button', { name: '查看详情' }).click();
-  await page.getByRole('button', { name: '提交待验收' }).click();
-  await page.getByRole('checkbox', { name: '保存操作记录' }).check();
-  await page.getByRole('checkbox', { name: '确认刷新后数据仍存在' }).check();
-  await page.getByPlaceholder('逐条复核后的验收理由').fill('逐项检查通过，产物摘要可复核');
-  await page.getByRole('button', { name: '确认验收并完成任务' }).click();
-  await expect(page.getByRole('cell', { name: '已完成', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('link', { name: '资料检索' }).click();
-  await page.getByLabel('标题', { exact: true }).fill('容量规则资料');
-  await page.locator('input[type=file]').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# 预算\n10小时预留20%后最多承诺480分钟。') });
+  await expect(page.getByRole('heading', { name: '个人资料', exact: true })).toBeVisible();
+  await expect(page.getByLabel('昵称', { exact: true })).toHaveValue('V0实践者');
+
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await nav.getByRole('link', { name: '成长实践台', exact: true }).click();
+  await page.getByRole('button', { name: '填写总结' }).click();
+  await page.getByLabel('岗位学习', { exact: true }).fill('练习了容量估算。');
+  await page.getByLabel('学习总时长（分钟）').fill('35');
+  await page.getByRole('button', { name: '保存总结' }).click();
+  await expect(page.getByText('学习 35 分钟', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '查看或编辑' }).click();
+  await expect(page.getByRole('textbox', { name: '岗位学习', exact: true })).toHaveValue('练习了容量估算。');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+
+  await nav.getByRole('link', { name: '知识库', exact: true }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: '选择资料' }).click();
+  await (await chooser).setFiles({
+    name: '容量规则.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 预算\n每周容量预留后可承诺480分钟。'),
+  });
   await page.getByRole('button', { name: /^上\s*传$/ }).click();
-  await expect(page.getByRole('cell', { name: '可检索', exact: true })).toBeVisible();
-  await page.getByPlaceholder('输入关键词').fill('480');
+  const document = page.getByRole('row').filter({ hasText: '容量规则.md' });
+  await expect(document.getByRole('cell', { name: '可检索', exact: true })).toBeVisible();
+  await document.getByRole('button', { name: /^版\s*本$/ }).click();
+  const versions = page.getByRole('dialog', { name: /原文版本/ });
+  await expect(versions.getByText('当前版本', { exact: true })).toBeVisible();
+  const replacement = page.waitForEvent('filechooser');
+  await versions.getByRole('button', { name: '选择更新文件' }).click();
+  await (await replacement).setFiles({
+    name: '容量规则更新.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 更新后的预算\n每周容量预留后可承诺360分钟。'),
+  });
+  await versions.getByRole('button', { name: '上传新版本' }).click();
+  await expect(versions.getByText('v2 · 容量规则更新.md')).toBeVisible();
+  await expect(versions.getByText('历史版本', { exact: true })).toBeVisible();
+  await versions.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: '检索与问答' }).click();
+  await page.getByPlaceholder('输入关键词').fill('360');
   await page.getByRole('button', { name: /^检\s*索$/ }).click();
-  await expect(page.getByText('10小时预留20%后最多承诺480分钟。', { exact: false }).last()).toBeVisible();
-  await page.getByRole('link', { name: '周复盘', exact: true }).click();
-  await page.getByRole('button', { name: '生成输入快照' }).click();
-  await page.getByPlaceholder('哪些完成了、哪些延期了、为什么、下周如何改进').fill('已完成一条任务及证据验收，资料可追溯。');
-  await page.getByRole('button', { name: '确认并冻结复盘' }).click();
-  await expect(page.getByRole('button', { name: '确认并冻结复盘' })).toBeDisabled();
-  await page.getByRole('link', { name: '导出与运行' }).click();
-  const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: '下载空间JSON' }).click();
-  const file = await downloaded;
-  expect(file.suggestedFilename()).toBe('praxis-export.json');
+  await expect(page.getByText(/每周容量预留后可承诺360分钟/)).toBeVisible();
 });

@@ -40,8 +40,8 @@ class UserProfile(EntityMixin, Base):
     direction: Mapped[str] = mapped_column(
         String(100),
         nullable=False,
-        default="FDE",
-        server_default=text("'FDE'"),
+        default="自主学习",
+        server_default=text("'自主学习'"),
     )
 
     weekly_minutes: Mapped[int] = mapped_column(

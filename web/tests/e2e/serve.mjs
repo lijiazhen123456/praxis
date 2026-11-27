@@ -28,4 +28,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404); response.end('Not found');
   }
-}).listen(8011, '127.0.0.1');
+}).listen(Number(process.env.PORT || 8011), '127.0.0.1');

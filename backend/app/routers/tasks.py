@@ -3,10 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.dependencies import SessionDep, WorkspaceDep
+from app.dependencies import OwnerDep, SessionDep, WorkspaceDep
 from app.http_errors import ErrorResponse
+from app.models import Task
 from app.repositories.tasks import TaskRepository
+from app.routers.planning import commit
 from app.schemas.tasks import TaskCreate, TaskPage, TaskResponse, TaskTransitionInput, TaskUpdate
+from app.services.entity_deletion import DeleteEntity, delete_entity
 from app.services.tasks import TaskService
 
 router = APIRouter(
@@ -46,6 +49,11 @@ def list_tasks(
 @router.get("/{task_id}", response_model=TaskResponse)
 def get_task(task_id: UUID, context: WorkspaceDep, session: SessionDep):
     return TaskService(TaskRepository(session, context.workspace_id)).get(task_id)
+
+
+@router.delete("/{task_id}")
+def delete_task(task_id: UUID, data: DeleteEntity, context: OwnerDep, session: SessionDep):
+    return commit(session, lambda: delete_entity(session, context, Task, task_id, data))
 
 
 @router.post("/{task_id}/transitions", response_model=TaskResponse)

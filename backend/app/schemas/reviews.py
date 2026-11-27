@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,6 +9,7 @@ class ReviewDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
     week_start: date
     timezone: str = "Asia/Shanghai"
+    request_id: UUID | None = None
 
 
 class ReviewConfirm(BaseModel):

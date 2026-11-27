@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { history, Link, useLocation } from 'umi';
@@ -30,6 +30,7 @@ export default function RecordWorkbench({ kind }: { kind: 'goals' | 'tasks' }) {
   const page = Number.isInteger(n) && n > 0 ? n : 1;
   const projectId = isTask ? params.get('project_id') || undefined : undefined;
   const goalId = isTask ? params.get('goal_id') || undefined : undefined;
+  const taskId = isTask ? params.get('task_id') : null;
   const status = params.get('status') || undefined;
   function filters(values: Record<string, string | undefined>) {
     const next = new URLSearchParams(location.search);
@@ -47,6 +48,19 @@ export default function RecordWorkbench({ kind }: { kind: 'goals' | 'tasks' }) {
   const [detail, setDetail] = useState<RecordItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!taskId) return;
+    const controller = new AbortController();
+    setDetail(null);
+    setReason('');
+    setConflict(false);
+    setError(null);
+    api.get<RecordItem>(`/${encodeURIComponent(taskId)}`, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setDetail(data); })
+      .catch((err) => { if (!controller.signal.aborted) setError(describeError(err)); });
+    return () => controller.abort();
+  }, [api, taskId]);
 
   const list = useQuery({ queryKey: [kind, workspaceId, { page, projectId, goalId, status }],
     queryFn: async ({ signal }) => (await api.get<Page>('', { signal, params: { page, page_size: 20,
@@ -116,6 +130,7 @@ export default function RecordWorkbench({ kind }: { kind: 'goals' | 'tasks' }) {
   };
   return <Space direction="vertical" size="large" style={{ width: '100%' }}>
     <Typography.Title level={2}>{noun}</Typography.Title>
+    {isTask && <Space wrap><Link to="/ai-breakdown">用 AI 拆解任务</Link><Link to="/plans">安排周计划</Link></Space>}
     {error && <Alert type="error" showIcon message={error} />}
     {list.error && <Alert type="error" message={describeError(list.error)} action={<Button onClick={() => list.refetch()}>重试</Button>} />}
     {<Space wrap><Select style={{ width: 180 }} allowClear value={status} placeholder="默认隐藏已归档"
@@ -135,7 +150,10 @@ export default function RecordWorkbench({ kind }: { kind: 'goals' | 'tasks' }) {
           { title: '状态', dataIndex: 'status', render: (value: string) => statusLabels[value] || value },
           { title: isTask ? '估时（分钟）' : '期限', dataIndex: isTask ? 'estimate_minutes' : 'target_date', render: (v) => v ?? '未设置' },
           { title: '操作', render: (_, item) => <Button type="link" disabled={opening}
-            onClick={() => { setReason(''); setDetail(null); void showDetail(item.id); }}>查看详情</Button> },
+            onClick={() => {
+              if (isTask && item.id !== taskId) filters({ task_id: item.id });
+              else { setReason(''); setDetail(null); void showDetail(item.id); }
+            }}>查看详情</Button> },
         ]} />
     </Card>
     <Modal title={`${editing ? '编辑' : '新建'}${noun}`} open={open} confirmLoading={saving} closable={!saving}
@@ -171,7 +189,11 @@ export default function RecordWorkbench({ kind }: { kind: 'goals' | 'tasks' }) {
         </> : <Form.Item name="target_date" label="目标日期"><Input type="date" /></Form.Item>}
       </Form>
     </Modal>
-    <Drawer title={`${noun}详情`} open={detail !== null} onClose={() => { if (!changing) setDetail(null); }} width={520}>
+    <Drawer title={`${noun}详情`} open={detail !== null} onClose={() => {
+      if (changing) return;
+      setDetail(null);
+      if (taskId) filters({ task_id: undefined });
+    }} width={520}>
       {detail && (!isTask || ['todo','doing','blocked'].includes(detail.status)) && <Button style={{ marginBottom: 16 }} onClick={() => {
         setEditing(true); setSaveError(null); form.resetFields();
         form.setFieldsValue({ ...detail, target_date: detail.target_date || undefined, project_id: detail.project_id || undefined,

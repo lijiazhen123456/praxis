@@ -2,14 +2,15 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, history } from 'umi';
 import axios from 'axios';
-import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Select, Space,
+import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Popconfirm, Select, Space,
   Table, Tag, Typography } from 'antd';
 import { useSpace } from '@/services/v0';
 
 type Task = { title: string; estimate_minutes: number; acceptance: string[] };
 type Result = { summary: string; tasks: Task[] };
+type InputValues = { goal: string; background: string; weekly_hours: number; weeks: number; allow_external: boolean };
 type Run = {
-  id: string; status: string; version: number; input: Record<string, unknown>;
+  id: string; status: string; version: number; input: Omit<InputValues, 'allow_external'>;
   draft: Result | null; result: Result | null; goal_id: string | null;
   confirmation: { count: number; task_ids: string[] } | null;
   model: string; prompt_version: string; prompt_hash: string; created_at: string;
@@ -17,7 +18,6 @@ type Run = {
   estimated_cost: string | null; pricing: { currency: string };
   charged_tokens: number; error_message: string | null;
 };
-type InputValues = { goal: string; background: string; weekly_hours: number; weeks: number; allow_external: boolean };
 const labels: Record<string, string> = {
   queued: '排队中', running: '生成中', ready: '待确认', confirmed: '已创建任务',
   failed: '生成失败', unknown: '结果未知', cancelled: '已取消',
@@ -40,15 +40,19 @@ function AIWorkbench() {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [form] = Form.useForm<InputValues>();
+  const weeklyHours = Form.useWatch('weekly_hours', form);
+  const weeks = Form.useWatch('weeks', form);
+  const budgetMinutes = weeklyHours * 60 * weeks;
   const lock = useRef(false);
   const ticketKey = `ai-generation-ticket:${base}`;
   const runs = useQuery({
     queryKey: ['ai-runs', base, page],
     queryFn: async () => (await api.get(`${base}/ai/runs`, { params: { page, page_size: 10 } })).data,
-    refetchInterval: 3000,
+    refetchInterval: 30000,
   });
   const usage = useQuery({ queryKey: ['ai-usage', base],
-    queryFn: async () => (await api.get(`${base}/ai/usage`)).data, refetchInterval: 5000 });
+    queryFn: async () => (await api.get(`${base}/ai/usage`)).data, refetchInterval: 50000 });
   const detail = useQuery<Run>({
     queryKey: ['ai-run', base, runId], enabled: !!runId,
     queryFn: async () => (await api.get(`${base}/ai/runs/${runId}`)).data,
@@ -70,22 +74,30 @@ function AIWorkbench() {
     setRunId(id);
     history.replace(`/ai-breakdown?run=${id}`);
   }
-  async function generate(values: InputValues) {
+  async function generate(values: InputValues, failedRunId?: string) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
+    const storageKey = failedRunId ? `${ticketKey}:retry:${failedRunId}` : ticketKey;
     try {
       const fingerprintBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(values)));
       const fingerprint = Array.from(new Uint8Array(fingerprintBytes), b => b.toString(16).padStart(2, '0')).join('');
       let ticket: { fingerprint: string; id: string } | null = null;
-      try { ticket = JSON.parse(sessionStorage.getItem(ticketKey) || 'null'); } catch { /* use a new ticket */ }
+      try { ticket = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* use a new ticket */ }
       if (ticket?.fingerprint !== fingerprint) ticket = { fingerprint, id: crypto.randomUUID() };
       // 只保留请求标识和摘要，不在浏览器存储输入正文或密钥。
-      sessionStorage.setItem(ticketKey, JSON.stringify(ticket));
+      sessionStorage.setItem(storageKey, JSON.stringify(ticket));
       const { data } = await api.post<Run>(`${base}/ai/goal-breakdown`, { ...values, request_id: ticket!.id });
       openRun(data.id);
-      await cache.invalidateQueries({ queryKey: ['ai-runs', base] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ['ai-runs', base] }),
+        cache.invalidateQueries({ queryKey: ['ai-usage', base] }),
+      ]);
     } catch (err) { setError(errorText(err)); }
     finally { lock.current = false; setBusy(false); }
+  }
+  function retryRun(run: Run) {
+    const { goal, background, weekly_hours, weeks = 1 } = run.input;
+    return generate({ goal, background, weekly_hours, weeks, allow_external: true }, run.id);
   }
   return <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 1100 }}>
     <Typography.Title level={2}>AI 任务草稿与生成历史</Typography.Title>
@@ -98,9 +110,12 @@ function AIWorkbench() {
     </Typography.Text>}
     {usage.isError && <Alert type="warning" message="调用预算暂时无法加载" />}
     <Card title="生成新草稿">
-      <Form<InputValues> layout="vertical" initialValues={{ weekly_hours: 6, weeks: 1, allow_external: false }} onFinish={generate} disabled={busy}>
-        <Form.Item name="goal" label="学习目标" rules={[{ required: true, whitespace: true }]}>
-          <Input.TextArea rows={2} maxLength={1000} />
+      <Form<InputValues> form={form} layout="vertical" initialValues={{ weekly_hours: 6, weeks: 1, allow_external: false }} onFinish={values => generate(values)} disabled={busy}>
+        <Form.Item name="goal" label="学习目标" rules={[{ required: true, whitespace: true }]}
+          extra={budgetMinutes > 0
+            ? `本次总预算 ${budgetMinutes} 分钟（每周 ${weeklyHours} 小时 × ${weeks} 周）。请将目标范围控制在这段时间内。`
+            : '填写每周可用小时和计划周期后，这里会显示本次总预算。'}>
+          <Input.TextArea rows={2} maxLength={1000} placeholder="例如：完成 Umi 路由入门，拆成几个能在本次预算内完成的小任务" />
         </Form.Item>
         <Form.Item name="background" label="当前基础" rules={[{ required: true, whitespace: true }]}>
           <Input.TextArea rows={2} maxLength={2000} />
@@ -147,6 +162,13 @@ function AIWorkbench() {
         每周 {String(detail.data.input.weekly_hours)} 小时，周期 {String(detail.data.input.weeks)} 周。
       </Typography.Paragraph>
       {detail.data.error_message && <Alert type="error" message={detail.data.error_message} />}
+      {detail.data.status === 'failed' && <Popconfirm
+        title="重试生成？"
+        description="将原始输入重新发送给模型服务，新运行会占用生成额度。"
+        okText="同意并重试" cancelText="取消" disabled={busy}
+        onConfirm={() => detail.data && retryRun(detail.data)}>
+        <Button disabled={busy}>重试生成</Button>
+      </Popconfirm>}
       {['failed', 'unknown'].includes(detail.data.status) && !detail.data.usage &&
         <ReconcileUsage key={`${detail.data.id}:${detail.data.version}`} run={detail.data}
           onSaved={async () => { await detail.refetch(); await usage.refetch(); }} />}

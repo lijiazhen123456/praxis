@@ -1,5 +1,5 @@
-from sqlalchemy import URL, create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import URL, create_engine, event, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 
@@ -27,3 +27,29 @@ SessionLocal = sessionmaker(
     bind=engine,
     expire_on_commit=False,
 )
+
+
+@event.listens_for(Session, "after_begin")
+def set_transaction_scope(session, transaction, connection):
+    if connection.dialect.name == "postgresql" and not transaction.nested:
+        connection.execute(
+            text(
+                "SELECT set_config('praxis.workspace_id', :scope, true), "
+                "set_config('praxis.background', :background, true)"
+            ),
+            {
+                "scope": session.info.get("workspace_scope", ""),
+                "background": "on" if session.info.get("background") else "",
+            },
+        )
+
+
+def bind_workspace(session, workspace_id):
+    scope = str(workspace_id)
+    session.info["workspace_scope"] = scope
+    session.execute(
+        text("SELECT set_config('praxis.workspace_id', :scope, true)"), {"scope": scope}
+    )
+
+
+BackgroundSession = sessionmaker(bind=engine, expire_on_commit=False, info={"background": True})

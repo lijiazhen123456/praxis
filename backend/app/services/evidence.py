@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from app.models import Goal, Task, TaskTransition
 from app.models.v0 import ArtifactVersion, CustomSkill, Evidence, GoalSkill, Rating, TaskAcceptance
 from app.services.common import fail, row, scoped, space_lock, task_for
-from app.services.objects import LocalObjectStore
+from app.services.objects import object_store
 
 SKILLS = {
     "C01": "业务问题发现",
@@ -57,9 +57,7 @@ def artifact(session, workspace_id, title, summary, *, uri=None, content=None, p
         from uuid import uuid4
 
         artifact_id, revision = uuid4(), 1
-    key, sha = (
-        LocalObjectStore().put(workspace_id, content) if content is not None else (None, None)
-    )
+    key, sha = object_store().put(workspace_id, content) if content is not None else (None, None)
     version = ArtifactVersion(
         workspace_id=workspace_id,
         artifact_id=artifact_id,
@@ -113,7 +111,7 @@ def valid_evidence(session, workspace_id, task_id):
     for item in records:
         version = scoped(session, ArtifactVersion, workspace_id, item.artifact_version_id)
         if version.object_key:
-            LocalObjectStore().read(version.object_key, version.sha256)
+            object_store().read(version.object_key, version.sha256)
     return records
 
 

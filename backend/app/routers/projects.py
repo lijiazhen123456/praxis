@@ -2,9 +2,12 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.dependencies import SessionDep, WorkspaceDep
+from app.dependencies import OwnerDep, SessionDep, WorkspaceDep
 from app.http_errors import ErrorResponse
+from app.models import Project
+from app.routers.planning import commit
 from app.schemas.projects import ProjectImport, ProjectResponse
+from app.services.entity_deletion import DeleteEntity, delete_entity
 from app.services.projects import ProjectService
 
 router = APIRouter(
@@ -22,6 +25,11 @@ def list_projects(context: WorkspaceDep, session: SessionDep):
 @router.get("/{project_id}", response_model=ProjectResponse)
 def get_project(project_id: UUID, context: WorkspaceDep, session: SessionDep):
     return ProjectService(session, context.workspace_id).get(project_id)
+
+
+@router.delete("/{project_id}")
+def delete_project(project_id: UUID, data: DeleteEntity, context: OwnerDep, session: SessionDep):
+    return commit(session, lambda: delete_entity(session, context, Project, project_id, data))
 
 
 @router.post("/import-system", response_model=ProjectResponse)

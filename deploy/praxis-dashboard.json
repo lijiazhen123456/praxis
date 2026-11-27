@@ -1,0 +1,35 @@
+{
+  "title": "Praxis API",
+  "uid": "praxis-api",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Request rate",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "sum by (route) (rate(praxis_http_requests_total[5m]))"}]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "P95 request seconds",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, route) (rate(praxis_http_seconds_bucket[5m])))"}]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "HTTP errors",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8},
+      "targets": [{"expr": "sum by (route, status) (rate(praxis_http_requests_total{status=~\"[45]..\"}[5m]))"}]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "P95 job stage seconds",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, queue, stage) (rate(praxis_job_stage_seconds_bucket[5m])))"}]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Job stage failure ratio",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [{"expr": "sum by (queue, stage) (rate(praxis_job_stage_results_total{outcome=\"error\"}[5m])) / sum by (queue, stage) (rate(praxis_job_stage_results_total[5m]))"}]
+    }
+  ],
+  "time": {"from": "now-1h", "to": "now"}
+}

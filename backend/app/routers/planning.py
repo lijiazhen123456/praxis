@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.dependencies import SessionDep, WorkspaceDep
+from app.models import Task
 from app.models.v0 import PlanRevision, StudySession, TaskDependency, WeeklyPlan
 from app.schemas.planning import DependencyInput, PlanInput, SessionEnd, SessionStart, VersionInput
 from app.services import planning
@@ -24,10 +25,17 @@ def commit(session, operation):
 
 @router.get("/dependencies")
 def dependencies(context: WorkspaceDep, session: SessionDep):
+    active = select(Task.id).where(
+        Task.workspace_id == context.workspace_id, Task.deleted_at.is_(None)
+    )
     return [
         row(d)
         for d in session.scalars(
-            select(TaskDependency).where(TaskDependency.workspace_id == context.workspace_id)
+            select(TaskDependency).where(
+                TaskDependency.workspace_id == context.workspace_id,
+                TaskDependency.task_id.in_(active),
+                TaskDependency.depends_on_id.in_(active),
+            )
         )
     ]
 
@@ -54,15 +62,24 @@ def remove_dependency(task_id: UUID, parent_id: UUID, context: WorkspaceDep, ses
 
 @router.post("/plans/draft")
 def draft(data: PlanInput, context: WorkspaceDep, session: SessionDep):
-    return commit(session, lambda: planning.draft_plan(session, context.workspace_id, data))
+    return commit(
+        session, lambda: planning.draft_plan(session, context.workspace_id, context.user_id, data)
+    )
 
 
 @router.get("/plans")
 def plans(context: WorkspaceDep, session: SessionDep):
+    confirmed = (
+        planning.plan_revisions(session, context.workspace_id, WeeklyPlan.id)
+        .with_only_columns(PlanRevision.snapshot)
+        .correlate(WeeklyPlan)
+        .limit(1)
+        .scalar_subquery()
+    )
     return [
-        row(p)
-        for p in session.scalars(
-            select(WeeklyPlan)
+        {**row(plan), "confirmed": snapshot}
+        for plan, snapshot in session.execute(
+            select(WeeklyPlan, confirmed)
             .where(WeeklyPlan.workspace_id == context.workspace_id)
             .order_by(WeeklyPlan.week_start.desc())
         )
@@ -84,11 +101,7 @@ def revisions(plan_id: UUID, context: WorkspaceDep, session: SessionDep):
     scoped(session, WeeklyPlan, context.workspace_id, plan_id)
     return [
         row(p)
-        for p in session.scalars(
-            select(PlanRevision).where(
-                PlanRevision.workspace_id == context.workspace_id, PlanRevision.plan_id == plan_id
-            )
-        )
+        for p in session.scalars(planning.plan_revisions(session, context.workspace_id, plan_id))
     ]
 
 

@@ -1,0 +1,102 @@
+name: checks
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: praxis_admin
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: praxis_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U praxis_admin -d praxis_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: praxis
+      DB_USER: praxis_app
+      DB_PASSWORD: ci-app-password
+      MIGRATION_DB_USER: praxis_admin
+      MIGRATION_DB_PASSWORD: ci-only-password
+      TEST_DB_NAME: praxis_test
+      PGPASSWORD: ci-only-password
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.8.22'
+      - run: uv sync --locked --python 3.12
+      - name: Create least-privilege test role
+        run: |
+          psql -h 127.0.0.1 -U praxis_admin -d praxis_test <<'SQL'
+          CREATE ROLE praxis_app LOGIN PASSWORD 'ci-app-password';
+          CREATE SCHEMA app AUTHORIZATION praxis_admin;
+          GRANT CONNECT ON DATABASE praxis_test TO praxis_app;
+          GRANT USAGE ON SCHEMA app TO praxis_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE praxis_admin IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO praxis_app;
+          SQL
+      - run: uv run ruff check app scripts tests
+      - run: uv run ruff format --check app scripts tests
+      - run: uv run pytest -q
+      - run: uv run alembic check
+        env:
+          DB_NAME: praxis_test
+  frontend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: praxis_admin
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: praxis_e2e_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U praxis_admin -d praxis_e2e_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: praxis_app
+      DB_PASSWORD: ci-app-password
+      MIGRATION_DB_USER: praxis_admin
+      MIGRATION_DB_PASSWORD: ci-only-password
+      PGPASSWORD: ci-only-password
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.8.22'
+      - run: uv sync --directory ../backend --locked --python 3.12
+      - name: Prepare live browser database
+        run: |
+          psql -h 127.0.0.1 -U praxis_admin -d praxis_e2e_test <<'SQL'
+          CREATE ROLE praxis_app LOGIN PASSWORD 'ci-app-password';
+          CREATE SCHEMA app AUTHORIZATION praxis_admin;
+          GRANT CONNECT ON DATABASE praxis_e2e_test TO praxis_app;
+          GRANT USAGE ON SCHEMA app TO praxis_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE praxis_admin IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO praxis_app;
+          SQL
+          uv run --directory ../backend alembic upgrade head
+        env:
+          DB_NAME: praxis_e2e_test
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test
+      - run: pnpm exec playwright test -c playwright.live.config.ts

@@ -6,6 +6,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 from app.config import get_settings
@@ -19,6 +20,7 @@ def main():
     root = Path("var/restore-drills") / suffix
     os.environ["DB_NAME"] = source_name
     os.environ["OBJECT_ROOT"] = str(root / "source-objects")
+    os.environ["OBJECT_BACKEND"] = "local"
     get_settings.cache_clear()
     repo = Path(__file__).resolve().parents[2]
 
@@ -56,16 +58,17 @@ def main():
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
     from sqlalchemy import create_engine, select
 
-    from app.db import SessionLocal, database_url
+    from app.db import BackgroundSession, database_url
     from app.models import Task
     from app.models.v0 import ArtifactVersion, Document
     from app.services.bootstrap import bootstrap_personal
+    from app.services.entity_deletion import DeleteEntity, delete_entity
     from app.services.knowledge import delete_document
     from app.services.objects import LocalObjectStore
     from scripts.backup import backup, restore
 
     store = LocalObjectStore()
-    with SessionLocal.begin() as session:
+    with BackgroundSession.begin() as session:
         owner = bootstrap_personal(
             session,
             email=f"restore-{suffix}@test.example",
@@ -84,14 +87,13 @@ def main():
                 sha256=sha,
             )
         )
-        session.add(
-            Task(
-                workspace_id=owner.workspace_id,
-                title="恢复任务",
-                estimate_minutes=30,
-                remaining_minutes=30,
-            )
+        task = Task(
+            workspace_id=owner.workspace_id,
+            title="恢复任务",
+            estimate_minutes=30,
+            remaining_minutes=30,
         )
+        session.add(task)
         doc_key, doc_sha = store.put(owner.workspace_id, b"deleted document must not return")
         doc = Document(
             workspace_id=owner.workspace_id,
@@ -102,15 +104,29 @@ def main():
         )
         session.add(doc)
         session.flush()
-        doc_id = doc.id
+        doc_id, task_id = doc.id, task.id
     backup_result = backup(root / "backup")
     # 在备份之后删除。恢复必须读取备份以外的最新删除名单。
-    with SessionLocal.begin() as session:
+    with BackgroundSession.begin() as session:
         delete_document(session, owner.workspace_id, doc_id)
+        delete_entity(
+            session,
+            SimpleNamespace(workspace_id=owner.workspace_id, user_id=owner.user_id),
+            Task,
+            task_id,
+            DeleteEntity(expected_version=1, reason="备份后结束演练任务"),
+        )
     restored = restore(root / "backup", target_name, root / "restored-objects")
     engine = create_engine(database_url.set(database=target_name))
     with engine.connect() as connection:
         assert connection.scalar(select(Task.title)) == "恢复任务"
+        deleted_task = connection.execute(
+            select(Task.deleted_at, Task.deletion_reason).where(Task.id == task_id)
+        ).one()
+        assert (
+            deleted_task.deleted_at is not None
+            and deleted_task.deletion_reason == "备份后结束演练任务"
+        )
         deleted = connection.execute(
             select(Document.status, Document.object_key).where(Document.id == doc_id)
         ).one()
@@ -125,6 +141,7 @@ def main():
         "table_counts_verified": True,
         "attachment_hash_verified": True,
         "latest_deletion_replayed": True,
+        "entity_deletion_replayed": True,
         "backup": backup_result,
         "restore": restored,
     }

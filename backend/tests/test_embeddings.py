@@ -100,15 +100,25 @@ def test_enqueue_scope_dedup_and_delete(api, monkeypatch):
 
 @pytest.mark.parametrize(
     "failure",
-    [None, "missing_config", "http401", "dimension", "json", "multi_batch", "batch_failure"],
+    [
+        None,
+        "missing_config",
+        "http401",
+        "dimension",
+        "json",
+        "multi_batch",
+        "batch_failure",
+        "batch_timeout",
+    ],
 )
 def test_worker_persists_validated_vectors(api, monkeypatch, failure):
     from contextlib import contextmanager
     from uuid import UUID
 
     from pydantic import SecretStr
+    from sqlalchemy import func, select
 
-    from app.models.embedding import EmbeddingRun
+    from app.models.embedding import ChunkEmbedding, EmbeddingRun
     from app.models.v0 import Chunk, Document
     from app.services import embeddings
 
@@ -152,8 +162,8 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
         )
     )
     session.flush()
-    if failure in {"multi_batch", "batch_failure"}:
-        for index in range(1, 31):
+    if failure in {"multi_batch", "batch_failure", "batch_timeout"}:
+        for index in range(1, 71 if failure == "multi_batch" else 31):
             session.add(
                 Chunk(
                     workspace_id=first.workspace_id,
@@ -194,6 +204,8 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
             assert all(item == "hello" for item in batch)
             if failure == "batch_failure" and len(batch_sizes) == 2:
                 return httpx.Response(400, request=httpx.Request("POST", url))
+            if failure == "batch_timeout" and len(batch_sizes) == 2:
+                raise httpx.ReadTimeout("test provider timeout")
             if failure == "http401":
                 return httpx.Response(
                     401,
@@ -223,6 +235,22 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
         monkeypatch.setattr(embeddings, "EmbeddingSettings", missing_settings)
     assert embeddings.worker_once(Factory())
     result = session.get(EmbeddingRun, UUID(run["id"]))
+    if failure in {"batch_failure", "batch_timeout"}:
+        assert result.status == ("failed" if failure == "batch_failure" else "unknown")
+        assert embeddings.public(result)["vector_count"] == 10
+        assert not embeddings.vector_search(session, first.workspace_id, [1.0, 0.0], config)
+        resume_args = (session, first.workspace_id, document.id, result.id, True)
+        if failure == "batch_timeout":
+            from app.errors import AppError
+
+            with pytest.raises(AppError) as blocked:
+                embeddings.resume(*resume_args, False)
+            assert blocked.value.code == "EMBEDDING_OUTCOME_UNKNOWN"
+        assert embeddings.resume(*resume_args, failure == "batch_timeout")["status"] == "queued"
+        assert embeddings.worker_once(Factory())
+        assert result.status == "ready" and embeddings.public(result)["vector_count"] == 31
+        assert batch_sizes == [10, 10, 10, 10, 1]
+        return
     if failure and failure != "multi_batch":
         assert result.status == "failed"
         expected = {
@@ -230,7 +258,6 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
             "http401": "HTTP 401",
             "dimension": "维度不匹配",
             "json": "不是有效JSON",
-            "batch_failure": "HTTP 400",
         }
         assert expected[failure] in result.error
         assert "private" not in result.error
@@ -238,18 +265,24 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
         return
     if failure == "multi_batch":
         assert result.status == "ready"
-        assert batch_sizes == [10, 10, 10, 1]
-        assert len(result.vectors) == 31
-        assert len({item["chunk_id"] for item in result.vectors}) == 31
+        assert batch_sizes == [10] * 7 + [1]
+        assert embeddings.public(result)["vector_count"] == 71
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(ChunkEmbedding)
+                .where(ChunkEmbedding.run_id == result.id)
+            )
+            == 71
+        )
         assert result.usage["complete"]
         return
     assert result.status == "ready"
-    assert result.vectors[0]["vector"] == [1, 0]
+    assert list(
+        session.scalar(select(ChunkEmbedding.embedding).where(ChunkEmbedding.run_id == result.id))
+    ) == [1, 0]
     assert result.usage == {"total_tokens": 1}
 
-    from sqlalchemy import func, select
-
-    from app.models.embedding import ChunkEmbedding
     from app.services import knowledge
 
     assert (
@@ -262,10 +295,21 @@ def test_worker_persists_validated_vectors(api, monkeypatch, failure):
         )
         == 1
     )
+    from app.services import retrieval
+
+    hybrid = retrieval.search(session, first.workspace_id, "hello", [1.0, 0.0], config)
+    assert len(hybrid["items"]) == 1
+    assert hybrid["items"][0]["ranks"] == {"keyword": 1, "vector": 1}
     matches = embeddings.vector_search(session, first.workspace_id, [1.0, 0.0], config)
     assert len(matches) == 1
     assert matches[0]["distance"] == pytest.approx(0.0)
     assert matches[0]["content"] == "hello"
+    from scripts.benchmark_vector_search import compare_hnsw
+
+    comparison = compare_hnsw(session, first.workspace_id, [1.0, 0.0], config, samples=2)
+    assert comparison["candidates"] == 1
+    assert comparison["recall_at_k_vs_exact"] == 1
+    assert comparison["hnsw_plan"]["Plan"]["Plans"][0]["Index Name"] == "praxis_ann_hnsw"
     assert (
         embeddings.vector_search(
             session, first.workspace_id, [1.0, 0.0], dict(config, model="other")

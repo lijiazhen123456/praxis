@@ -5,10 +5,11 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import uvicorn
-from sqlalchemy import delete
+from pydantic import SecretStr
+from sqlalchemy import create_engine, delete
 
 from app.config import get_settings
-from app.db import SessionLocal, engine
+from app.db import BackgroundSession, SessionLocal, database_url, engine
 from app.main import app
 from app.models import Base
 from app.services.bootstrap import bootstrap_personal
@@ -19,6 +20,14 @@ def main():
     settings = get_settings()
     if not settings.db_name.endswith("_e2e_test"):
         raise ValueError("浏览器测试必须使用独立_e2e_test数据库")
+    if settings.migration_db_password is None:
+        raise ValueError("浏览器测试需要迁移角色清理隔离空间")
+    cleanup_engine = create_engine(
+        database_url.set(
+            username=settings.migration_db_user,
+            password=settings.migration_db_password.get_secret_value(),
+        )
+    )
     run_id = uuid4().hex
     with SessionLocal.begin() as session:
         owner = bootstrap_personal(
@@ -28,16 +37,16 @@ def main():
             workspace_name="浏览器测试空间",
         )
     settings.local_user_id = owner.user_id
-    from pydantic import SecretStr
-
     settings.local_access_token = SecretStr("v0-e2e-only-token")
     settings.app_env = "local"
+    settings.object_backend = "local"
     settings.object_root = settings.object_root / run_id
+    settings.redis_url = None
     stop = threading.Event()
 
     def work():
         while not stop.is_set():
-            worker_once(SessionLocal)
+            worker_once(BackgroundSession)
             stop.wait(0.2)
 
     original = app.router.lifespan_context
@@ -53,7 +62,7 @@ def main():
             stop.set()
             thread.join(timeout=10)
             # 仅删除刚创建的测试用户空间，绝不删除其他记录或数据库。
-            with SessionLocal.begin() as session:
+            with cleanup_engine.begin() as session:
                 for table in reversed(Base.metadata.sorted_tables):
                     if "workspace_id" in table.c:
                         session.execute(
@@ -66,6 +75,7 @@ def main():
                     elif table.name == "users":
                         session.execute(delete(table).where(table.c.id == owner.user_id))
             engine.dispose()
+            cleanup_engine.dispose()
 
     app.router.lifespan_context = lifespan
     uvicorn.run(app, host="127.0.0.1", port=8012, access_log=False)

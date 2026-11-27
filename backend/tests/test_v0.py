@@ -42,6 +42,39 @@ def transition(client, owner, task, target, reason="验证操作"):
     return response.json()
 
 
+def test_text_notes_can_support_task_without_upload(api):
+    client, _, owner, _ = api
+    task = make_task(client, owner)
+    result = client.post(
+        base(owner) + "/notes",
+        headers=HEADERS,
+        json={
+            "kind": "笔记",
+            "title": "实践记录",
+            "content": "测试通过并记录实现过程",
+            "task_id": task["id"],
+        },
+    )
+    assert result.status_code == 201, result.text
+    assert result.json()["object_key"]
+    records = client.get(base(owner) + "/evidence", headers=HEADERS).json()
+    assert records[0]["artifact_version_id"] == result.json()["id"]
+    task = transition(client, owner, task, "doing")
+    task = transition(client, owner, task, "pending_acceptance")
+    accepted = client.post(
+        base(owner) + f"/tasks/{task['id']}/accept",
+        headers=HEADERS,
+        json={
+            "expected_version": task["version"],
+            "command_key": str(uuid4()),
+            "checks": [True, True],
+            "evidence_ids": [records[0]["id"]],
+            "reason": "实践已完成",
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+
+
 def link_evidence(client, owner, task):
     artifact = client.post(
         base(owner) + "/artifacts/link",
@@ -128,7 +161,14 @@ def test_plan_budget_cycle_and_stale_confirm(api):
             "expected_version": plan["version"] + 1,
         },
     ).json()
+    assert newer["status"] == "draft"
     assert newer["draft"]["violations"]
+    assert newer["confirmed"]["draft"]["selected"] == [a["id"]]
+    assert (
+        client.get(endpoint + "/plans", headers=HEADERS).json()[0]["confirmed"]
+        == newer["confirmed"]
+    )
+    assert client.get(endpoint + "/home", headers=HEADERS).json()["confirmed"] == newer["confirmed"]
     assert (
         client.post(
             f"{endpoint}/plans/{newer['id']}/confirm",
@@ -171,6 +211,38 @@ def test_dependencies_block_start_and_cross_space(api):
     )
 
 
+def test_entity_deletion_protects_dependencies_and_keeps_audit_history(api):
+    client, _, owner, other = api
+    endpoint = base(owner)
+    parent = make_task(client, owner, "前置任务")
+    child = make_task(client, owner, "后续任务")
+    child_url = f"{endpoint}/tasks/{child['id']}"
+    parent_url = f"{endpoint}/tasks/{parent['id']}"
+    dependency = {"depends_on_id": parent["id"]}
+    assert client.post(child_url + "/dependencies", headers=HEADERS, json=dependency).is_success
+    command = {"expected_version": 1, "reason": "学习范围调整"}
+    assert client.request("DELETE", parent_url, headers=HEADERS, json=command).status_code == 409
+    rejected = client.request(
+        "DELETE",
+        f"{base(other)}/tasks/{child['id']}",
+        headers=HEADERS,
+        json=command,
+    )
+    assert rejected.status_code == 404
+    deleted = client.request("DELETE", child_url, headers=HEADERS, json=command)
+    assert deleted.status_code == 200 and deleted.json()["deleted_at"]
+    assert (
+        client.request("DELETE", child_url, headers=HEADERS, json=command).json() == deleted.json()
+    )
+    assert client.get(child_url, headers=HEADERS).status_code == 404
+    assert client.get(endpoint + "/dependencies", headers=HEADERS).json() == []
+    assert client.request("DELETE", parent_url, headers=HEADERS, json=command).status_code == 200
+    exported = client.get(endpoint + "/export", headers=HEADERS).json()["tables"]["tasks"]
+    assert all(
+        row["deletion_reason"] == command["reason"] and row["deleted_at"] for row in exported
+    )
+
+
 def test_session_one_open_idempotent_end(api):
     client, session, owner, _ = api
     a, b = make_task(client, owner, "A"), make_task(client, owner, "B")
@@ -199,6 +271,41 @@ def test_session_one_open_idempotent_end(api):
     first = client.post(end, headers=HEADERS, json={"confirmed": True}).json()
     assert first["minutes"] == 5
     assert client.post(end, headers=HEADERS, json={"confirmed": True}).json() == first
+    task_url = f"{endpoint}/tasks/{a['id']}"
+    task = client.get(task_url, headers=HEADERS).json()
+    assert task["remaining_minutes"] == 25
+    assert task["version"] == a["version"] + 1
+    assert (
+        client.patch(
+            task_url,
+            headers=HEADERS,
+            json={
+                "title": "A",
+                "estimate_minutes": 24,
+                "remaining_minutes": 25,
+                "acceptance": ["测试通过"],
+                "expected_version": task["version"],
+            },
+        ).status_code
+        == 422
+    )
+    next_monday = datetime.now(UTC).date()
+    next_monday += timedelta(days=7 - next_monday.weekday())
+    response = client.put(
+        "/v1/profile",
+        headers=HEADERS,
+        json={
+            "display_name": "学习者",
+            "direction": "实战练习",
+            "weekly_hours": 2.5,
+        },
+    )
+    assert response.status_code == 200
+    plan = client.post(
+        endpoint + "/plans/draft", headers=HEADERS, json={"week_start": next_monday.isoformat()}
+    ).json()
+    assert plan["budget_minutes"] == 150
+    assert plan["draft"]["used_minutes"] == 25 + b["remaining_minutes"]
 
 
 def test_evidence_acceptance_versions_and_rating(api):
@@ -360,11 +467,15 @@ def test_review_snapshot_and_manual_evaluation(api):
     endpoint = base(owner)
     monday = datetime.now(UTC).date()
     monday -= timedelta(days=monday.weekday())
-    draft = client.post(
-        endpoint + "/reviews/draft", headers=HEADERS, json={"week_start": monday.isoformat()}
-    )
+    request = {"week_start": monday.isoformat(), "request_id": str(uuid4())}
+    draft = client.post(endpoint + "/reviews/draft", headers=HEADERS, json=request)
     assert draft.status_code == 200, draft.text
     review = draft.json()
+    assert client.post(endpoint + "/reviews/draft", headers=HEADERS, json=request).json() == review
+    conflict = client.post(
+        endpoint + "/reviews/draft", headers=HEADERS, json=request | {"timezone": "UTC"}
+    )
+    assert conflict.status_code == 409
     command = {
         "expected_version": review["version"],
         "summary": "完成基础闭环，继续自用观察",
@@ -468,7 +579,7 @@ def test_real_concurrent_dependencies_and_versions(test_engine):
     from app.services.planning import dependency
     from app.services.tasks import TaskService
 
-    factory = sessionmaker(test_engine, expire_on_commit=False)
+    factory = sessionmaker(test_engine, expire_on_commit=False, info={"background": True})
     with factory.begin() as session:
         owner = bootstrap_personal(
             session,
@@ -575,7 +686,7 @@ def test_edit_goal_task_and_archive_filters(api):
         "description": "发现额外工作",
         "goal_id": None,
         "project_id": None,
-        "estimate_minutes": 30,
+        "estimate_minutes": 45,
         "remaining_minutes": 45,
         "priority": 2,
         "acceptance": ["通过"],
@@ -588,3 +699,116 @@ def test_edit_goal_task_and_archive_filters(api):
         client.patch(endpoint + f"/tasks/{task['id']}", headers=HEADERS, json=command).status_code
         == 409
     )
+
+
+def test_docx_upload_search_and_original_filename(api):
+    from io import BytesIO
+    from urllib.parse import unquote
+    from zipfile import ZipFile
+
+    client, session, owner, _ = api
+    endpoint = base(owner)
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+                  <w:r><w:t>中文学习计划</w:t></w:r></w:p>
+                <w:tbl>
+                  <w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>学习预算</w:t></w:r></w:p></w:tc></w:tr>
+                  <w:tr><w:tc><w:p><w:r><w:t>每周480分钟</w:t></w:r></w:p></w:tc></w:tr>
+                </w:tbl>
+              </w:body>
+            </w:document>
+        """,
+        )
+    filename = "原始学习计划.docx"
+    response = client.post(
+        endpoint + "/documents",
+        headers=HEADERS,
+        files={"file": (filename, buffer.getvalue())},
+        data={"title": "自定义标题"},
+    )
+    assert response.status_code == 200, response.text
+    document = response.json()["document"]
+    assert document["original_filename"] == filename
+    assert document["title"] == "自定义标题"
+    acquired = knowledge.claim(session)
+    session.commit()
+    knowledge.process(session, *acquired)
+    session.commit()
+    result = client.get(endpoint + "/search", headers=HEADERS, params={"q": "480"}).json()
+    assert result[0]["content"] == "每周480分钟"
+    from app.services.knowledge_ai import cite_quote
+
+    locator = cite_quote(result[0], "每周480分钟")["locator"]["word_location"]
+    assert locator == {
+        "paragraph": 3,
+        "headings": ["中文学习计划"],
+        "table": 1,
+        "row": 2,
+        "column": 1,
+        "table_headers": ["学习预算"],
+    }
+    reparse_url = endpoint + f"/documents/{document['id']}/reparse"
+    queued = client.post(reparse_url, headers=HEADERS)
+    assert queued.status_code == 202
+    assert client.post(reparse_url, headers=HEADERS).json()["id"] == queued.json()["id"]
+    assert (
+        client.get(endpoint + "/search", headers=HEADERS, params={"q": "480"}).json()[0][
+            "document_version"
+        ]
+        == 1
+    )
+    acquired = knowledge.claim(session)
+    session.commit()
+    knowledge.process(session, *acquired)
+    session.commit()
+    assert (
+        client.get(endpoint + "/search", headers=HEADERS, params={"q": "480"}).json()[0][
+            "document_version"
+        ]
+        == 2
+    )
+    download = client.get(endpoint + f"/documents/{document['id']}/download", headers=HEADERS)
+    assert download.content == buffer.getvalue()
+    assert filename in unquote(download.headers["content-disposition"])
+
+
+def test_daily_summary_is_dated_private_and_keeps_creation_time(api):
+    from datetime import date
+
+    from app.db import bind_workspace
+    from app.models.daily_summary import DailySummary
+
+    client, session, owner, other = api
+    path = base(owner) + "/daily-summaries/2026-11-25"
+    bind_workspace(session, owner.workspace_id)
+    session.add(
+        DailySummary(
+            workspace_id=owner.workspace_id,
+            actor_id=other.user_id,
+            day=date(2026, 11, 25),
+            content={"remarks": "private"},
+        )
+    )
+    session.flush()
+    assert client.get(path, headers=HEADERS).json() is None
+    assert client.put(path, headers=HEADERS, json={}).status_code == 422
+    assert (
+        client.put(
+            path, headers=HEADERS, json={"study_minutes": 1440, "exercise_minutes": 1}
+        ).status_code
+        == 422
+    )
+    first = client.put(path, headers=HEADERS, json={"career": "SQL", "study_minutes": 40})
+    assert first.status_code == 200, first.text
+    second = client.put(path, headers=HEADERS, json={"exam": "架构", "mood": "good"}).json()
+    assert second["created_at"] == first.json()["created_at"]
+    assert client.get(path, headers=HEADERS).json() == second
+    assert client.get(base(owner) + "/daily-summaries/2026-11-26", headers=HEADERS).json() is None
+    exported = client.get(base(owner) + "/export", headers=HEADERS)
+    assert exported.status_code == 200 and "private" not in exported.text

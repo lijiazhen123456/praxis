@@ -134,7 +134,11 @@ COLUMN_COMMENTS = {
         "self_level": "用户自评技能等级，范围0至3；可为空",
     },
     "ratings": {"level": "本次技能评级等级", "rubric_version": "本次评级采用的量表版本"},
-    "reviews": {"status": "复盘业务状态", "next_actions": "复盘提出的后续行动（JSON）"},
+    "reviews": {
+        "status": "复盘业务状态",
+        "next_actions": "复盘提出的后续行动（JSON）",
+        "request_id": "生成复盘草稿的幂等请求标识",
+    },
     "evaluations": {
         "dataset_version": "评估数据集版本标识",
         "cases": "评估用例内容（JSON）",

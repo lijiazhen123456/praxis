@@ -42,18 +42,18 @@ export default function TaskWorkflow({ task, onChanged }: { task: RecordItem; on
       </Space> : <Button disabled={task.status !== 'doing'} loading={action.isPending}
         onClick={() => action.mutate({ url: `${base}/sessions/start`, body: { task_id: task.id } })}>开始计时</Button>}
     </Card>
-    <Card size="small" title="证据与验收">
-      <p>已关联 {evidence.data?.length || 0} 项证据。<Link to={`/evidence?task_id=${task.id}`}>提交或查看证据</Link></p>
+    <Card size="small" title="记录与完成确认">
+      <p>已关联 {evidence.data?.length || 0} 条任务记录。<Link to={`/evidence?task_id=${task.id}`}>记录笔记或问题</Link></p>
       {task.status === 'pending_acceptance' && <Space direction="vertical">
         <Checkbox.Group value={checks} onChange={(values) => setChecks(values as number[])}
           options={task.acceptance?.map((text, index) => ({ value: index, label: text }))} />
-        <Input.TextArea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="逐条复核后的验收理由" maxLength={2000} />
+        <Input.TextArea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="本次完成总结" maxLength={2000} />
         <Button type="primary" disabled={!evidence.data?.length || !reason.trim() || checks.length !== task.acceptance?.length}
           loading={action.isPending} onClick={() => action.mutate({ url: `${base}/tasks/${task.id}/accept`, body: {
             expected_version: task.version, command_key: commandKey,
             checks: task.acceptance?.map((_, index) => checks.includes(index)),
             evidence_ids: evidence.data?.map((item) => item.id), reason,
-          } })}>确认验收并完成任务</Button>
+          } })}>确认完成任务</Button>
       </Space>}
     </Card>
   </Space>;

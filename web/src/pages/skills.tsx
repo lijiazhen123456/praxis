@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, List, Select, Space, Table } from 'antd';
+import { Link } from 'umi';
+import { Alert, Button, Card, Form, Input, InputNumber, List, Select, Space, Table, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { allGoals } from '@/services/projects';
 import { useSpace } from '@/services/v0';
@@ -17,6 +18,8 @@ export default function SkillsPage() {
   const action = useMutation({ mutationFn: async ({ url, data }: { url: string; data: any }) => api.post(url, data), onSuccess: async () => { await cache.invalidateQueries(); } });
   const options = skills.data?.map((s) => ({ value: s.code, label: `${s.code} ${s.name}` }));
   return <Space direction="vertical" size="large" style={{ width: '100%' }}>
+    <Typography.Title level={2}>技能评级</Typography.Title>
+    <Link to="/business-ai?mode=skill">查看技能差距与评级建议</Link>
     <Alert type="info" message="自评和证据评级分开保存；没有证据保持待验证。新目标默认绑定C04，可在此补充目标技能。学习时长不会自动提升等级。" />
     {(action.error || gaps.error || skills.error || ratings.error) && <Alert type="error" message={describeError(action.error || gaps.error || skills.error || ratings.error)} />}
     <Select style={{ width: 400 }} placeholder="选择目标查看能力差距" value={goalId} onChange={setGoalId} options={goals.data?.map((g) => ({ value: g.id, label: g.title }))} />

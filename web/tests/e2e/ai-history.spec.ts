@@ -1,10 +1,11 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 
-test('AI草稿可保存、刷新恢复并确认，已确认草稿不重复创建', async ({ page, context }) => {
+test('旧 AI 任务拆解入口进入智能问答', async ({ page, context }) => {
   let run: any = null;
   let confirmations = 0;
   await context.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/auth/login') || path.endsWith('/auth/register')) return route.fulfill({ json: { token: 'account-test-token' } });
     const method = route.request().method();
     const json = (body: unknown, status = 200) => route.fulfill({ json: body, status });
     if (path.endsWith('/me')) return json({ id: 'user-1', display_name: '学习者',
@@ -43,29 +44,12 @@ test('AI草稿可保存、刷新恢复并确认，已确认草稿不重复创建
     return json({ error: { message: '未定义接口' } }, 404);
   });
   async function login() {
-    await page.getByPlaceholder('本机访问凭据').fill('test-token');
-    await page.getByRole('button', { name: /^进\s*入$/ }).click();
+    await page.getByLabel('邮箱').fill('e2e@example.test');
+    await page.getByLabel('密码', { exact: true }).fill('e2e-test-password');
+    await page.getByRole('button', { name: /^登\s*录$/ }).click();
   }
   await page.goto('/ai-breakdown');
   await login();
-  await page.getByLabel('学习目标', { exact: true }).fill('学习接口');
-  await page.getByLabel('当前基础', { exact: true }).fill('会Python');
-  await page.getByRole('checkbox', { name: '同意将本次目标、基础、时间发送给配置的模型服务' }).check();
-  await page.getByRole('button', { name: '提交生成（相同输入重试复用原请求）' }).click();
-  await expect(page.getByLabel('任务1标题')).toHaveValue('原始任务');
-  await page.getByLabel('任务1标题').fill('修改后的任务');
-  await page.getByRole('combobox').click();
-  await page.getByTitle('接口实践').click();
-  await page.getByRole('button', { name: '保存草稿（仅保留勾选任务）' }).click();
-  await expect.poll(() => run.draft.tasks[0].title).toBe('修改后的任务');
-  await page.reload();
-  await login();
-  await expect(page.getByLabel('任务1标题')).toHaveValue('修改后的任务');
-  await page.getByRole('button', { name: '确认创建', exact: true }).click();
-  await expect(page.getByText('已创建 1 条任务', { exact: true })).toBeVisible();
-  await page.reload();
-  await login();
-  await expect(page.getByText('已创建 1 条任务', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '确认创建', exact: true })).toHaveCount(0);
-  expect(confirmations).toBe(1);
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page.getByRole('heading', { name: '智能问答', exact: true })).toBeVisible();
 });

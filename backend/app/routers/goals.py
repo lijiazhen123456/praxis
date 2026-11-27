@@ -3,10 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.dependencies import SessionDep, WorkspaceDep
+from app.dependencies import OwnerDep, SessionDep, WorkspaceDep
 from app.http_errors import ErrorResponse
+from app.models import Goal
 from app.repositories.goals import GoalRepository
+from app.routers.planning import commit
 from app.schemas.goals import GoalCreate, GoalPage, GoalResponse, GoalUpdate
+from app.services.entity_deletion import DeleteEntity, delete_entity
 from app.services.goals import GoalService
 
 router = APIRouter(
@@ -54,6 +57,11 @@ def get_goal(
 ) -> GoalResponse:
     service = GoalService(GoalRepository(session, context.workspace_id))
     return service.get(goal_id)
+
+
+@router.delete("/{goal_id}")
+def delete_goal(goal_id: UUID, data: DeleteEntity, context: OwnerDep, session: SessionDep):
+    return commit(session, lambda: delete_entity(session, context, Goal, goal_id, data))
 
 
 @router.patch("/{goal_id}", response_model=GoalResponse)

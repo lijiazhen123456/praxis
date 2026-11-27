@@ -3,8 +3,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, select
 
-from app.models.v0 import Evaluation, PlanRevision, Review, StudySession, TaskAcceptance, WeeklyPlan
+from app.models.v0 import Evaluation, Review, StudySession, TaskAcceptance, WeeklyPlan
 from app.services.common import fail, row, scoped, space_lock
+from app.services.planning import plan_revisions
 
 
 def review_draft(session, workspace_id, data):
@@ -15,6 +16,17 @@ def review_draft(session, workspace_id, data):
     except (ZoneInfoNotFoundError, ValueError):
         fail("TIMEZONE", "时区无效")
     space_lock(session, workspace_id)
+    if data.request_id is not None:
+        prior = session.scalar(
+            select(Review).where(
+                Review.workspace_id == workspace_id,
+                Review.request_id == data.request_id,
+            )
+        )
+        if prior is not None:
+            if (prior.week_start, prior.timezone) != (data.week_start, data.timezone):
+                fail("REVIEW_REQUEST_CONFLICT", "此请求标识已用于其他周或时区", 409)
+            return row(prior)
     start = datetime.combine(data.week_start, time.min, timezone).astimezone(UTC)
     end = datetime.combine(data.week_start + timedelta(days=7), time.min, timezone).astimezone(UTC)
     plan = session.scalar(
@@ -25,16 +37,18 @@ def review_draft(session, workspace_id, data):
         )
     )
     revisions = (
-        list(
-            session.scalars(
-                select(PlanRevision)
-                .where(PlanRevision.workspace_id == workspace_id, PlanRevision.plan_id == plan.id)
-                .order_by(PlanRevision.created_at)
-            )
-        )
-        if plan
-        else []
+        list(session.scalars(plan_revisions(session, workspace_id, plan.id))) if plan else []
     )
+    confirmed_plan = None
+    if revisions:
+        snapshot = revisions[0].snapshot
+        confirmed_plan = {
+            **row(plan),
+            **snapshot,
+            "capacity_minutes": snapshot["draft"]["capacity_minutes"],
+            "status": "confirmed",
+            "version": snapshot["plan_version"] + 1,
+        }
     sessions = list(
         session.scalars(
             select(StudySession).where(
@@ -70,9 +84,10 @@ def review_draft(session, workspace_id, data):
         timezone=data.timezone,
         revision=previous_revision + 1,
         status="draft",
+        request_id=data.request_id,
         snapshot={
-            "plan": row(plan) if plan else None,
-            "plan_revisions": [row(r) for r in revisions],
+            "plan": confirmed_plan,
+            "plan_revisions": [row(r) for r in reversed(revisions)],
             "sessions": [row(s) for s in sessions],
             "actual_minutes": sum(s.minutes or 0 for s in sessions),
             "acceptances": [row(a) for a in acceptances],

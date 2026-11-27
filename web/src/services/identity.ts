@@ -17,6 +17,12 @@ const api = axios.create({
   timeout: 5000,
 });
 
+export async function identityAction<T = unknown>(path: string, data?: object, token?: string, method = 'POST') {
+  return (await api.request<T>({
+    url: path, method, data, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })).data;
+}
+
 export async function getMe(token: string): Promise<MeResponse> {
   const response = await api.get<MeResponse>('/me', {
     headers: {

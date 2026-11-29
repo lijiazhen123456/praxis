@@ -86,7 +86,8 @@ test('账号首页在窄屏支持独立注册和登录', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('健康生活', { exact: true })).toBeVisible();
   await expect(page.getByText('自定义扩展', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '登录日迹点' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '登录 日迹点' })).toBeVisible();
+  await expect(page).toHaveTitle('日迹点 · Praxis');
   await expect(page.getByLabel('昵称')).toHaveCount(0);
   await page.getByRole('button', { name: '创建账号' }).click();
   await page.getByLabel('昵称').fill('实践者');

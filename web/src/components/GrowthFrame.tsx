@@ -1,3 +1,4 @@
+import { PRODUCT_NAME, PRODUCT_NAME_ZH } from "@/lib/brand";
 ﻿import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "umi";
 import {
@@ -114,10 +115,8 @@ export default function GrowthFrame({
               <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10">
                 <BrandMark size={22} />
               </span>
-              日迹点
-              <span className="ml-1 text-xs font-normal text-muted-foreground">
-                DayTrace
-              </span>
+              {PRODUCT_NAME_ZH}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">{PRODUCT_NAME}</span>
             </Link>
             <Button
               variant="ghost"

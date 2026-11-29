@@ -462,7 +462,7 @@ export default function WorkspaceChat({
       {run?.error_message && <Alert type="error" message={run.error_message} />}
       {run?.token_budget_warning && <Alert type="warning" message={run.token_budget_warning} />}
       {run?.result?.truncated && (
-        <Alert type="warning" message="回复达到输出长度上限。" />
+        <Alert type="warning" message="回复达到输出长度上限（后端 AI_MAX_OUTPUT_TOKENS），可回复「继续」接着写。" />
       )}
       {current?.test && run?.status === "ready" && (
         <Alert type="success" message={`模型连接成功 · ${run.model}`} />

@@ -108,6 +108,10 @@ uv run python -m scripts.backup restore var/backups/first-backup --database prax
 
 ## 维护记录
 
+界面使用「日迹点 · Praxis」。验收时打开首页核对中英浏览器标题与「登录 日迹点」，登录后核对侧栏，再将一条问答归档并核对正文来源。自动回归在 web 目录运行 pnpm exec playwright test workflow.spec.ts -g "账号首页在窄屏"。
+
 2026-11-27，将历史技术笔记的入门步骤、业务实践、评估与复验整理至本指南。四份正式文档与两份 README 共同作为当前入口。已核对文档路径、标题锚点、双语启动命令和样例位置。历史运行结果和待验收项见 [后续扩展](extension-roadmap.md)。
 
-2026-11-27，品牌定为 **日迹点 / DayTrace**，登录入口只保留邮箱 + 密码（本机访问凭据入口下线）。验证方式：`cd web` 后 `pnpm exec tsc --noEmit`、`pnpm build`，再 `pnpm exec playwright test tests/e2e/workflow.spec.ts -g "账号首页在窄屏"`（注册/登录两种模式通过）；`tests/e2e/missions.spec.ts` 15 项、workflow/learning-loop/recruitment-study 合计 31 项通过。测试侧同步把 `tests/e2e/sessionHelper.ts` 的 `connectLocally` 改为账号登录，并在各 spec 的 mock 中放行 `/auth/login` 与 `/auth/register`；真实链路 `tests/live/v0.spec.ts` 改为临时邮箱注册。若需要绕过页面直接联调，后端仍支持环境变量里的本机凭据（`LOCAL_ACCESS_TOKEN`），但不再出现在界面。
+2026-11-27，登录入口只保留邮箱 + 密码（本机访问凭据入口下线）。验证方式：`cd web` 后 `pnpm exec tsc --noEmit`、`pnpm build`，再 `pnpm exec playwright test tests/e2e/workflow.spec.ts -g "账号首页在窄屏"`（注册/登录两种模式通过）；`tests/e2e/missions.spec.ts` 15 项、workflow/learning-loop/recruitment-study 合计 31 项通过。测试侧同步把 `tests/e2e/sessionHelper.ts` 的 `connectLocally` 改为账号登录，并在各 spec 的 mock 中放行 `/auth/login` 与 `/auth/register`；真实链路 `tests/live/v0.spec.ts` 改为临时邮箱注册。若需要绕过页面直接联调，后端仍支持环境变量里的本机凭据（`LOCAL_ACCESS_TOKEN`），但不再出现在界面。
+
+2026-11-29，智能问答抽屉可拖拽调宽，输出上限提升到 8000。抽屉左边缘有拖拽条（`role="separator"`，键盘 ←/→ 每次 40px），宽度写入 `localStorage` 的 `praxis.chat.drawerWidth`，范围 380–（视口-32）px，窄屏隐藏拖拽条。输出上限由 `AI_MAX_OUTPUT_TOKENS` 控制：此前 `deploy/.env.runtime` 为 3000，现改为 8000，`deploy/compose.v0.yaml` 的默认值同步为 8000；修改后需 `up -d api worker` 重建容器才生效。截断提示改为“回复达到输出长度上限（后端 AI_MAX_OUTPUT_TOKENS），可回复「继续」接着写”。复跑：`cd web` 后 `pnpm exec tsc --noEmit`、`pnpm build`；用浏览器在任意页面打开「智能问答」拖动左边缘，再提一个长回答的问题核对不再轻易截断。

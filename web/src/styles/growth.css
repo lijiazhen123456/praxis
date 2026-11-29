@@ -2775,7 +2775,7 @@
   letter-spacing: 0.14em;
   color: #7b7597;
 }
-/* 日迹点：每天一个点，依次点亮；今天那颗持续呼吸 */
+/* Praxis：每天一个点，依次点亮；今天那颗持续呼吸 */
 .brand-mark-motion .brand-dot {
   transform-box: fill-box;
   transform-origin: center;
@@ -3063,3 +3063,35 @@
   .today-priority-grid, .today-discovery-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 450px) { .today-module-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* 智能问答抽屉：左边缘可拖拽调宽 */
+.system-chat-drawer .ant-drawer-body { padding: 0; }
+.system-chat-drawer-body { position: relative; height: 100%; padding: 16px 18px; }
+.system-chat-resizer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  z-index: 6;
+}
+.system-chat-resizer::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 2px;
+  height: 48px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--growth-border, #e6e8f0);
+  transition: background 0.15s ease;
+}
+.system-chat-resizer:hover::after,
+.system-chat-resizer:focus-visible::after { background: var(--growth-primary, #4b46b5); }
+@media (max-width: 640px) {
+  .system-chat-resizer { display: none; }
+}

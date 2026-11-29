@@ -1,12 +1,14 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "umi";
+import { PRODUCT_TITLE } from "./src/lib/brand";
 
 const privateVocabulary = resolve(__dirname, "src/data/dk-words.local.json");
 const sampleVocabulary = resolve(__dirname, "src/data/dk-words.json");
 
 export default defineConfig({
   npmClient: "pnpm",
+  title: PRODUCT_TITLE,
   alias: { "praxis-dk-words": existsSync(privateVocabulary) ? privateVocabulary : sampleVocabulary },
   extraPostCSSPlugins: [require("@tailwindcss/postcss")()],
   // 隔离异步chunk内的esbuild辅助函数，防止压缩后命名冲突。

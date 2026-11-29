@@ -1,12 +1,12 @@
-# Praxis · DayTrace
+# Praxis
 
 [简体中文](README.md) · [Architecture](docs/system-architecture.md) · [Product design](docs/business-design.md) · [Learning guide](docs/learning-guide.md) · [Roadmap](docs/extension-roadmap.md)
 
-**DayTrace is a self-hosted learning and practice workspace.** Start with an exam syllabus, a job requirement, or a situation you want to handle in English. Turn what you learn into tasks and use the results to decide what to study next.
+**Praxis is a self-hosted learning and practice workspace.** Start with an exam syllabus, a job requirement, or a situation you want to handle in English. Turn what you learn into tasks and use the results to decide what to study next.
 
 ## Project goals
 
-| Goal | How DayTrace supports it |
+| Goal | How Praxis supports it |
 | --- | --- |
 | Give beginners a starting point | Use a goal, available time, and self-assessment to plan stages, topics, and exercises. Read existing material directly whenever you have it. |
 | Measure progress through practice | Use mistakes and mock tests for exams, project deliverables and interview practice for career skills, and quizzes and review for English. |
@@ -116,7 +116,7 @@ docker compose @praxisCompose ps
 Invoke-RestMethod http://127.0.0.1:8000/api/health/ready
 ```
 
-Sign in with your local access token or register an email and password. The bootstrapped account uses the local token. Use a different email to try account registration. Set your profile and weekly availability in **Personal settings**. Define `$praxisCompose` again when running operations commands in a new terminal. [Open DayTrace](http://127.0.0.1:8000)
+Sign in with your local access token or register an email and password. The bootstrapped account uses the local token. Use a different email to try account registration. Set your profile and weekly availability in **Personal settings**. Define `$praxisCompose` again when running operations commands in a new terminal. [Open Praxis](http://127.0.0.1:8000)
 
 | Service | Local address or purpose |
 | --- | --- |

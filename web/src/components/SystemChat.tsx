@@ -12,6 +12,22 @@ import { describeError } from "@/services/workbench";
 const ChatContext = createContext<(prompt?: string, context?: string, planId?: string) => void>(() => {});
 export const useSystemChat = () => useContext(ChatContext);
 
+const DRAWER_WIDTH_KEY = "praxis.chat.drawerWidth";
+function clampWidth(value: number) {
+  const max = typeof window === "undefined" ? 960 : Math.max(360, window.innerWidth - 32);
+  return Math.min(Math.max(Math.round(value), 380), max);
+}
+function readDrawerWidth() {
+  try {
+    const saved = Number(localStorage.getItem(DRAWER_WIDTH_KEY));
+    if (Number.isFinite(saved) && saved > 0) return clampWidth(saved);
+  } catch {
+    /* 存储不可用时用默认宽度。 */
+  }
+  const viewport = typeof window === "undefined" ? 560 : window.innerWidth;
+  return clampWidth(Math.min(viewport, 560));
+}
+
 function newChat(draft = ""): ChatSnapshot {
   return { draft, suggestedDraft: !!draft, history: [], allow: false, config: { base_url: "", model: "", api_key: "" } };
 }
@@ -35,6 +51,26 @@ export default function SystemChat({ children, standalone = false, initialDraft 
     }
   }
   const [favorites, setFavorites] = useState(readFavorites);
+  const [drawerWidth, setDrawerWidth] = useState(readDrawerWidth);
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAWER_WIDTH_KEY, String(drawerWidth));
+    } catch {
+      /* 存储不可用时只在本次会话生效。 */
+    }
+  }, [drawerWidth]);
+  function startResize(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const move = (moveEvent: PointerEvent) => setDrawerWidth(clampWidth(window.innerWidth - moveEvent.clientX));
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      document.body.style.userSelect = "";
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  }
   useEffect(() => {
     const sync = () => setFavorites(readFavorites());
     window.addEventListener(storageKey, sync);
@@ -157,8 +193,24 @@ export default function SystemChat({ children, standalone = false, initialDraft 
     {children}
     {location.pathname !== "/assistant" && <Button className="system-chat-trigger" onClick={() => show()}><MessageSquare />智能问答</Button>}
     <Drawer title="智能问答" open={visible} onClose={() => setVisible(false)}
-      width="min(100vw, 560px)" zIndex={1300}>
-      {panel}
+      width={drawerWidth} zIndex={1300} className="system-chat-drawer">
+      <div className="system-chat-drawer-body">
+        <div
+          className="system-chat-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖拽调整智能问答宽度"
+          tabIndex={0}
+          onPointerDown={startResize}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const delta = event.key === "ArrowLeft" ? 40 : -40;
+            setDrawerWidth(current => clampWidth(current + delta));
+          }}
+        />
+        {panel}
+      </div>
     </Drawer>
   </ChatContext.Provider>;
 }

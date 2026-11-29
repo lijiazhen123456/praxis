@@ -1,3 +1,4 @@
+import { PRODUCT_NAME, PRODUCT_NAME_ZH } from "@/lib/brand";
 import { useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -50,8 +51,8 @@ export default function AuthEntry({
       <section className="auth-intro">
         <div className="auth-brand">
           <BrandMark size={40} motion glow />
-          <span>日迹点</span>
-          <em className="auth-brand-note">DayTrace</em>
+          <span>{PRODUCT_NAME_ZH}</span>
+          <em className="auth-brand-note">{PRODUCT_NAME}</em>
         </div>
         <div className="auth-intro-body">
           <p className="auth-eyebrow">个人成长实践系统</p>
@@ -71,7 +72,7 @@ export default function AuthEntry({
             {registering ? "新账号" : "欢迎回来"}
           </p>
           <h2 className="text-3xl font-semibold tracking-tight">
-            {registering ? "创建账号" : "登录日迹点"}
+            {registering ? "创建账号" : `登录 ${PRODUCT_NAME_ZH}`}
           </h2>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
             {registering

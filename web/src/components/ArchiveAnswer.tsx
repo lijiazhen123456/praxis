@@ -1,3 +1,4 @@
+import { PRODUCT_TITLE } from "@/lib/brand";
 ﻿import { useState } from "react";
 import { Modal } from "antd";
 import { BookmarkPlus } from "lucide-react";
@@ -34,7 +35,7 @@ ${answer}`);
     mutationFn: async () => {
       const name = title.trim();
       const filename = (name.replace(/[^\p{L}\p{N} _-]/gu, "_").trim() || "智能问答笔记") + ".md";
-      const markdown = `来源：日迹点智能问答
+      const markdown = `来源：${PRODUCT_TITLE} 智能问答
 
 ${body.trim()}
 `;

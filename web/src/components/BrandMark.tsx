@@ -1,5 +1,6 @@
+import { PRODUCT_TITLE } from "@/lib/brand";
 /**
- * 日迹点（DayTrace）品牌标记
+ * Praxis 品牌标记
  * 设计理念：一天留一个点，点在上升的轨迹上由小变大——日积月累、螺旋上升。
  * 最后一颗（今天）最亮，其余依次淡入；小尺寸仍可辨认，可直接作站点图标。
  */
@@ -14,7 +15,7 @@ export default function BrandMark({
   glow?: boolean;
   motion?: boolean;
 }) {
-  const id = "daytrace-mark";
+  const id = "praxis-mark";
   return (
     <svg
       width={size}
@@ -22,7 +23,7 @@ export default function BrandMark({
       viewBox="0 0 32 32"
       fill="none"
       role="img"
-      aria-label="日迹点"
+      aria-label={PRODUCT_TITLE}
       className={`brand-mark${motion ? " brand-mark-motion" : ""} ${className}`.trim()}
       style={glow ? { filter: "drop-shadow(0 8px 20px rgba(107,110,240,.45))" } : undefined}
     >

@@ -60,6 +60,8 @@ Umi 将 `/api` 代理到 8090。模型、模型加密密钥和 Embedding 的配�
 
 ## 测试与回归
 
+在仓库根目录运行 `git ls-remote https://github.com/lijiazhen123456/praxis.git refs/heads/master` 可核对 GitHub 上的提交，再到仓库 Actions 查看对应提交的工作流结果。2026-11-29 首次远端检查遇到 HTTPS 连接重置，首轮 CI 待验证。
+
 后端回归需要独立 PostgreSQL 测试库。用 `prepare_test_database` 脚本创建或核对测试库与测试角色，随后让测试进程使用该角色及对应密码。后端测试通过 `TEST_DB_NAME` 指定测试库，应用日常使用的 `DB_NAME` 仍指向开发库。数据库准备的权限要求见 [准备脚本](../backend/scripts/prepare_test_database.py) 和 [CI](../.github/workflows/ci.yml)。
 
 ```powershell

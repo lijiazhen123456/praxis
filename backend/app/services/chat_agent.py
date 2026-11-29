@@ -98,7 +98,9 @@ def read_tool(factory, workspace_id, actor_id, name, args):
         return results
 
 
-def execute(settings, messages, factory, workspace_id, actor_id, trace, on_delta=None, check_active=None):
+def execute(
+    settings, messages, factory, workspace_id, actor_id, trace, on_delta=None, check_active=None
+):
     messages = [*messages, {"role": "system", "content": INSTRUCTION}]
     replies = []
 

@@ -60,7 +60,15 @@ Umi 将 `/api` 代理到 8090。模型、模型加密密钥和 Embedding 的配�
 
 ## 测试与回归
 
-在仓库根目录运行 `git ls-remote https://github.com/lijiazhen123456/praxis.git refs/heads/master` 可核对 GitHub 上的提交，再到仓库 Actions 查看对应提交的工作流结果。2026-11-29 首次远端检查遇到 HTTPS 连接重置，首轮 CI 待验证。
+GitHub 远端为 `lijiazhen123456/praxis`，本地 `master` 跟踪 `github/master`。在仓库根目录运行 `git ls-remote github` 可核对远端提交，再到仓库 Actions 查看该提交的工作流结果，首轮 CI 待确认。锁文件使用阿里云 PyPI 镜像。在仓库根目录运行 `uv lock --check --offline --no-cache --default-index https://mirrors.aliyun.com/pypi/simple/ --directory backend`，本次离线校验通过。
+
+本机直连 `github.com:443` 会被解析到 `198.51.44.x` 一类无效地址并超时，只能经本机 Clash Verge 的混合端口 7897 访问。仓库已写入仅对 GitHub 生效的本地代理，不影响 Gitee 直连：
+
+```powershell
+git config --local "http.https://github.com/.proxy" "http://127.0.0.1:7897"
+```
+
+该配置保存在 `.git/config`，不进入版本库。代理端口变化或 Clash 未启动时，push 会重现 `Failed to connect to github.com port 443`。首次推送已完成 Git Credential Manager 授权，日常双推为 `git push github master` 与 `git push origin master`。
 
 后端回归需要独立 PostgreSQL 测试库。用 `prepare_test_database` 脚本创建或核对测试库与测试角色，随后让测试进程使用该角色及对应密码。后端测试通过 `TEST_DB_NAME` 指定测试库，应用日常使用的 `DB_NAME` 仍指向开发库。数据库准备的权限要求见 [准备脚本](../backend/scripts/prepare_test_database.py) 和 [CI](../.github/workflows/ci.yml)。
 
